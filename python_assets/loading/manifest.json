@@ -1,0 +1,6798 @@
+{
+  "source": {
+    "swf": "(SWF Data)/scripts/_assets/assets.swf",
+    "sha256": "210f04a0aeb8880d09605808a2857f22d3a5e10b6b11627967c52d3e11425cca",
+    "symbol": "src.Load",
+    "symbol_id": 3948
+  },
+  "stage_size": [
+    940,
+    580
+  ],
+  "fps": 27,
+  "stage_background_color": [
+    51,
+    51,
+    51
+  ],
+  "background": {
+    "image": "background.png",
+    "rect": [
+      0,
+      0,
+      940,
+      580
+    ]
+  },
+  "bar": {
+    "position": [
+      211.55,
+      42.4
+    ],
+    "symbol_id": 3565,
+    "track": {
+      "image": "bar_track.png",
+      "rect": [
+        256.625,
+        287.5,
+        434,
+        13
+      ]
+    },
+    "fill": {
+      "image": "bar_fill.png",
+      "rect": [
+        256.625,
+        287.5,
+        437,
+        13
+      ]
+    },
+    "frame": {
+      "image": "bar_frame.png",
+      "rect": [
+        255.2,
+        286.15,
+        441,
+        20
+      ]
+    },
+    "progress_mask": {
+      "symbol_id": 3560,
+      "shape_id": 3559,
+      "clip_depth": 7,
+      "position": [
+        260.05,
+        274.4
+      ],
+      "size": [
+        475.8,
+        38.00579833984375
+      ],
+      "authoring_matrix": [
+        0.9028778076171875,
+        1.000152587890625,
+        0.0,
+        0.0,
+        48.5,
+        232.0
+      ],
+      "runtime_scale_x": "progress / 100"
+    }
+  },
+  "texts": {
+    "gun_txt": {
+      "symbol_id": 3566,
+      "position": [
+        2.0,
+        561.2
+      ],
+      "matrix": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        2.0,
+        561.2
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        937.95,
+        18.0
+      ],
+      "font_id": 34,
+      "font_family": "SimSun",
+      "font_size": 12.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "initial_text": "Boss在使用一些技能时最好做出适当闪避因为此时BOSS攻击将不会因为玩家的攻击而被中断。",
+      "inset": 2
+    },
+    "load_txt": {
+      "symbol_id": 3568,
+      "position": [
+        210.25,
+        651.4
+      ],
+      "matrix": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        210.25,
+        651.4
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        104.0,
+        18.0
+      ],
+      "font_id": 34,
+      "font_family": "SimSun",
+      "font_size": 14.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "initial_text": "100%",
+      "inset": 2,
+      "visible_on_stage": false
+    },
+    "load_name_txt": {
+      "symbol_id": 3570,
+      "position": [
+        404.95,
+        305.4
+      ],
+      "matrix": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        404.95,
+        305.4
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        123.0,
+        22.0
+      ],
+      "font_id": 2639,
+      "font_family": "SimHei",
+      "font_size": 16.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "initial_text": "1/2",
+      "inset": 2
+    }
+  },
+  "off_stage_duplicates": [
+    {
+      "symbol_id": 3567,
+      "position": [
+        364.95,
+        620.25
+      ],
+      "matrix": [
+        1.0,
+        0.709930419921875,
+        0.0,
+        0.0,
+        364.95,
+        620.25
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        104.0,
+        27.0
+      ],
+      "font_id": 34,
+      "font_family": "SimSun",
+      "font_size": 14.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "initial_text": "100%",
+      "inset": 2
+    },
+    {
+      "symbol_id": 3568,
+      "position": [
+        210.25,
+        651.4
+      ],
+      "matrix": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        210.25,
+        651.4
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        104.0,
+        18.0
+      ],
+      "font_id": 34,
+      "font_family": "SimSun",
+      "font_size": 14.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "initial_text": "100%",
+      "inset": 2
+    },
+    {
+      "symbol_id": 3569,
+      "position": [
+        472.95,
+        613.2
+      ],
+      "matrix": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        472.95,
+        613.2
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        202.0,
+        27.0
+      ],
+      "font_id": 1711,
+      "font_family": "SimSun",
+      "font_size": 22.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "initial_text": "1/2",
+      "inset": 2
+    }
+  ],
+  "tips": {
+    "interval_ticks": 135,
+    "messages": [
+      "右手的武器需要将背包中的武器拖动到右手武器槽里才能替换",
+      "点击“菜单”栏内的“键位设置”按钮可以设置游戏快捷键",
+      "在关卡中可以点击“菜单”栏内的“返回城镇”按钮快速回城",
+      "玩家等级达到25级并且拥有“胜利的凭证”与“8000金币”，即可在奥古斯汀处进行转职",
+      "转职之后可以学习更多更炫的转职技能",
+      "您只能从两个职业中选择一个进行转职",
+      "女神碎片可在“冰雪废墟”、“废弃都市”与“幽灵船”关卡内获得",
+      "每为女神像修补一块女神碎片便可以开启一个神秘副本",
+      "获得女神像碎片后，只需点击女神像相应缺口即可对女神像进行修补",
+      "神秘副本的Boss鳄鱼公爵有一定机率掉落转职物品“胜利的凭证”",
+      "可以通过“镶嵌属性石”让装备更加强劲",
+      "1P和2P的仓库是共用的，可以通过仓库进行1P、2P间的物品交换",
+      "“装备商人—道格拉斯”可以进行“强化”“合成”“镶嵌”等功能",
+      "如果游戏过程比较卡，可以适当降低游戏画质",
+      "在“技能导师—奥古斯汀”处可学习各系职业的“主动技能”和“被动技能”",
+      "如果游戏卡在加载界面，建议刷新游戏页面尝试",
+      "剑系的“断空追击”“狱火天焰”技能，发动时有无敌状态",
+      "属性石分为“防御”“攻击”“生命”“魔法”“暴击”“闪避”六种类型",
+      "神秘副本的BOSS都有几率掉落“史诗武器”“强化石”等稀有物品",
+      "所有BOSS都有几率掉落该BOSS的“技能石”",
+      "通过“强化装备”可以大幅度提升装备属性",
+      "转职后装备两把相同类型的武器，可以大幅提升玩家属性噢",
+      "熟练连击技巧可以使你更轻松的过关",
+      "打低级关卡赚钱是一个很好的赚钱办法噢"
+    ]
+  },
+  "animation": {
+    "symbol_id": 3944,
+    "fps": 27,
+    "frame_count": 612,
+    "position": [
+      479.65,
+      284.5
+    ],
+    "export_origin": [
+      321.40000000000003,
+      288.2
+    ],
+    "additive_rgb_premultiplied": true,
+    "additive_layers_source": {
+      "symbol_id": 3790,
+      "depth": 77,
+      "effect_symbol_id": 3696,
+      "blend_mode": 8,
+      "first_frame": 53,
+      "last_frame": 90
+    },
+    "frames": [
+      {
+        "image": "animation/0001.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0002.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0003.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0004.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0005.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0006.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0007.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0008.png",
+        "rect": [
+          318.25,
+          198.3,
+          321,
+          91
+        ]
+      },
+      {
+        "image": "animation/0009.png",
+        "rect": [
+          318.25,
+          198.3,
+          322,
+          91
+        ]
+      },
+      {
+        "image": "animation/0010.png",
+        "rect": [
+          318.25,
+          198.3,
+          324,
+          91
+        ]
+      },
+      {
+        "image": "animation/0011.png",
+        "rect": [
+          318.25,
+          198.3,
+          325,
+          91
+        ]
+      },
+      {
+        "image": "animation/0012.png",
+        "rect": [
+          318.25,
+          198.3,
+          326,
+          91
+        ]
+      },
+      {
+        "image": "animation/0013.png",
+        "rect": [
+          318.25,
+          198.3,
+          328,
+          91
+        ]
+      },
+      {
+        "image": "animation/0014.png",
+        "rect": [
+          318.25,
+          200.3,
+          329,
+          89
+        ]
+      },
+      {
+        "image": "animation/0015.png",
+        "rect": [
+          318.25,
+          200.3,
+          330,
+          89
+        ]
+      },
+      {
+        "image": "animation/0016.png",
+        "rect": [
+          318.25,
+          201.3,
+          331,
+          88
+        ]
+      },
+      {
+        "image": "animation/0017.png",
+        "rect": [
+          318.25,
+          201.3,
+          332,
+          88
+        ]
+      },
+      {
+        "image": "animation/0018.png",
+        "rect": [
+          318.25,
+          201.3,
+          333,
+          88
+        ]
+      },
+      {
+        "image": "animation/0019.png",
+        "rect": [
+          318.25,
+          201.3,
+          334,
+          88
+        ]
+      },
+      {
+        "image": "animation/0020.png",
+        "rect": [
+          318.25,
+          201.3,
+          335,
+          88
+        ]
+      },
+      {
+        "image": "animation/0021.png",
+        "rect": [
+          318.25,
+          200.3,
+          337,
+          89
+        ]
+      },
+      {
+        "image": "animation/0022.png",
+        "rect": [
+          318.25,
+          198.3,
+          335,
+          91
+        ]
+      },
+      {
+        "image": "animation/0023.png",
+        "rect": [
+          318.25,
+          198.3,
+          337,
+          91
+        ]
+      },
+      {
+        "image": "animation/0024.png",
+        "rect": [
+          303.25,
+          177.3,
+          353,
+          112
+        ]
+      },
+      {
+        "image": "animation/0025.png",
+        "rect": [
+          289.25,
+          106.3,
+          369,
+          189
+        ]
+      },
+      {
+        "image": "animation/0026.png",
+        "rect": [
+          289.25,
+          104.3,
+          371,
+          187
+        ]
+      },
+      {
+        "image": "animation/0027.png",
+        "rect": [
+          265.25,
+          104.3,
+          397,
+          188
+        ]
+      },
+      {
+        "image": "animation/0028.png",
+        "rect": [
+          258.25,
+          103.3,
+          406,
+          188
+        ]
+      },
+      {
+        "image": "animation/0029.png",
+        "rect": [
+          258.25,
+          103.3,
+          408,
+          189
+        ]
+      },
+      {
+        "image": "animation/0030.png",
+        "rect": [
+          261.25,
+          198.3,
+          407,
+          91
+        ]
+      },
+      {
+        "image": "animation/0031.png",
+        "rect": [
+          262.25,
+          198.3,
+          408,
+          91
+        ]
+      },
+      {
+        "image": "animation/0032.png",
+        "rect": [
+          245.25,
+          106.3,
+          394,
+          189
+        ]
+      },
+      {
+        "image": "animation/0033.png",
+        "rect": [
+          228.25,
+          104.3,
+          411,
+          187
+        ]
+      },
+      {
+        "image": "animation/0034.png",
+        "rect": [
+          228.25,
+          104.3,
+          411,
+          188
+        ]
+      },
+      {
+        "image": "animation/0035.png",
+        "rect": [
+          222.25,
+          103.3,
+          417,
+          188
+        ]
+      },
+      {
+        "image": "animation/0036.png",
+        "rect": [
+          217.25,
+          103.3,
+          422,
+          189
+        ]
+      },
+      {
+        "image": "animation/0037.png",
+        "rect": [
+          217.25,
+          198.3,
+          422,
+          91
+        ]
+      },
+      {
+        "image": "animation/0038.png",
+        "rect": [
+          220.25,
+          106.3,
+          419,
+          189
+        ]
+      },
+      {
+        "image": "animation/0039.png",
+        "rect": [
+          220.25,
+          104.3,
+          419,
+          187
+        ]
+      },
+      {
+        "image": "animation/0040.png",
+        "rect": [
+          209.25,
+          104.3,
+          430,
+          188
+        ]
+      },
+      {
+        "image": "animation/0041.png",
+        "rect": [
+          188.25,
+          103.3,
+          451,
+          188
+        ]
+      },
+      {
+        "image": "animation/0042.png",
+        "rect": [
+          188.25,
+          103.3,
+          451,
+          188
+        ]
+      },
+      {
+        "image": "animation/0043.png",
+        "rect": [
+          176.25,
+          193.3,
+          464,
+          96
+        ]
+      },
+      {
+        "image": "animation/0044.png",
+        "rect": [
+          163.25,
+          198.3,
+          479,
+          91
+        ]
+      },
+      {
+        "image": "animation/0045.png",
+        "rect": [
+          163.25,
+          198.3,
+          480,
+          91
+        ]
+      },
+      {
+        "image": "animation/0046.png",
+        "rect": [
+          163.25,
+          198.3,
+          481,
+          91
+        ]
+      },
+      {
+        "image": "animation/0047.png",
+        "rect": [
+          166.25,
+          198.3,
+          480,
+          91
+        ]
+      },
+      {
+        "image": "animation/0048.png",
+        "rect": [
+          167.25,
+          198.3,
+          480,
+          91
+        ]
+      },
+      {
+        "image": "animation/0049.png",
+        "rect": [
+          195.25,
+          174.3,
+          453,
+          115
+        ]
+      },
+      {
+        "image": "animation/0050.png",
+        "rect": [
+          264.25,
+          168.3,
+          385,
+          121
+        ]
+      },
+      {
+        "image": "animation/0051.png",
+        "rect": [
+          325.25,
+          147.3,
+          325,
+          162
+        ]
+      },
+      {
+        "image": "animation/0052.png",
+        "rect": [
+          325.25,
+          147.3,
+          326,
+          149
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0053_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              170,
+              140
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0053_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0053_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              88,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0054_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              178,
+              147
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0054_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0054_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              90,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0055_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              179,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0055_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              108,
+              109
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0055_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              91,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0056_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              181,
+              149
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0056_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0056_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              90,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0057_behind.png",
+            "rect": [
+              346.225,
+              148.125,
+              182,
+              153
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0057_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              115,
+              114
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0057_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              91,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0058_behind.png",
+            "rect": [
+              346.225,
+              146.125,
+              183,
+              157
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0058_add.png",
+            "rect": [
+              372.05,
+              164.3,
+              117,
+              116
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0058_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              93,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0059_behind.png",
+            "rect": [
+              346.225,
+              147.125,
+              184,
+              154
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0059_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0059_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              94,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0060_behind.png",
+            "rect": [
+              346.225,
+              149.125,
+              184,
+              151
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0060_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0060_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              96,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0061_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              185,
+              148
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0061_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              108,
+              109
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0061_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              98,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0062_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              186,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0062_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0062_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              100,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0063_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              186,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0063_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              115,
+              114
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0063_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              102,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0064_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              186,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0064_add.png",
+            "rect": [
+              372.05,
+              164.3,
+              117,
+              116
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0064_front.png",
+            "rect": [
+              564.05,
+              210.3,
+              105,
+              79
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0065_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0065_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0065_front.png",
+            "rect": [
+              565.05,
+              213.3,
+              76,
+              75
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0066_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0066_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0066_front.png",
+            "rect": [
+              565.05,
+              213.3,
+              76,
+              75
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0067_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0067_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              108,
+              109
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0067_front.png",
+            "rect": [
+              565.05,
+              213.3,
+              76,
+              75
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0068_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0068_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0068_front.png",
+            "rect": [
+              566.05,
+              216.3,
+              75,
+              72
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0069_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0069_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              115,
+              114
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0069_front.png",
+            "rect": [
+              566.05,
+              216.3,
+              75,
+              72
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0070_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0070_add.png",
+            "rect": [
+              372.05,
+              164.3,
+              117,
+              116
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0070_front.png",
+            "rect": [
+              566.05,
+              216.3,
+              75,
+              72
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0071_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0071_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0071_front.png",
+            "rect": [
+              567.05,
+              206.3,
+              76,
+              81
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0072_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0072_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0072_front.png",
+            "rect": [
+              567.05,
+              206.3,
+              76,
+              81
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0073_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              187,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0073_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              108,
+              109
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0073_front.png",
+            "rect": [
+              567.05,
+              206.3,
+              76,
+              81
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0074_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0074_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0074_front.png",
+            "rect": [
+              567.05,
+              199.3,
+              76,
+              88
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0075_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0075_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              115,
+              114
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0075_front.png",
+            "rect": [
+              567.05,
+              199.3,
+              76,
+              88
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0076_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0076_add.png",
+            "rect": [
+              372.05,
+              164.3,
+              117,
+              116
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0076_front.png",
+            "rect": [
+              567.05,
+              199.3,
+              76,
+              88
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0077_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0077_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0077_front.png",
+            "rect": [
+              535.05,
+              199.3,
+              108,
+              88
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0078_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0078_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0078_front.png",
+            "rect": [
+              538.05,
+              199.3,
+              105,
+              88
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0079_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0079_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              108,
+              109
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0079_front.png",
+            "rect": [
+              536.05,
+              199.3,
+              118,
+              88
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0080_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0080_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0080_front.png",
+            "rect": [
+              536.05,
+              199.3,
+              167,
+              92
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0081_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0081_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              115,
+              114
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0081_front.png",
+            "rect": [
+              571.05,
+              126.3,
+              221,
+              161
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0082_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0082_add.png",
+            "rect": [
+              372.05,
+              164.3,
+              117,
+              116
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0082_front.png",
+            "rect": [
+              571.05,
+              111.3,
+              257,
+              176
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0083_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0083_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0083_front.png",
+            "rect": [
+              571.05,
+              111.3,
+              257,
+              176
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0084_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0084_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0084_front.png",
+            "rect": [
+              579.05,
+              28.3,
+              265,
+              258
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0085_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0085_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              108,
+              109
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0085_front.png",
+            "rect": [
+              579.05,
+              28.3,
+              265,
+              258
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0086_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0086_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0086_front.png",
+            "rect": [
+              579.05,
+              28.3,
+              265,
+              258
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0087_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0087_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              115,
+              114
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0087_front.png",
+            "rect": [
+              578.05,
+              202.3,
+              309,
+              166
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0088_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0088_add.png",
+            "rect": [
+              372.05,
+              164.3,
+              117,
+              116
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0088_front.png",
+            "rect": [
+              578.05,
+              202.3,
+              309,
+              166
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0089_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0089_add.png",
+            "rect": [
+              371.05,
+              164.3,
+              111,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0089_front.png",
+            "rect": [
+              580.05,
+              189.3,
+              300,
+              181
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "layers": [
+          {
+            "image": "animation_layers/0090_behind.png",
+            "rect": [
+              346.225,
+              150.125,
+              188,
+              146
+            ],
+            "blend": "normal"
+          },
+          {
+            "image": "animation_layers/0090_add.png",
+            "rect": [
+              373.05,
+              164.3,
+              112,
+              112
+            ],
+            "blend": "add"
+          },
+          {
+            "image": "animation_layers/0090_front.png",
+            "rect": [
+              580.05,
+              189.3,
+              300,
+              181
+            ],
+            "blend": "normal"
+          }
+        ]
+      },
+      {
+        "image": "animation/0091.png",
+        "rect": [
+          250.25,
+          58.3,
+          377,
+          276
+        ]
+      },
+      {
+        "image": "animation/0092.png",
+        "rect": [
+          250.25,
+          58.3,
+          377,
+          276
+        ]
+      },
+      {
+        "image": "animation/0093.png",
+        "rect": [
+          248.25,
+          68.3,
+          363,
+          268
+        ]
+      },
+      {
+        "image": "animation/0094.png",
+        "rect": [
+          248.25,
+          68.3,
+          363,
+          268
+        ]
+      },
+      {
+        "image": "animation/0095.png",
+        "rect": [
+          243.25,
+          36.3,
+          382,
+          315
+        ]
+      },
+      {
+        "image": "animation/0096.png",
+        "rect": [
+          243.25,
+          36.3,
+          382,
+          315
+        ]
+      },
+      {
+        "image": "animation/0097.png",
+        "rect": [
+          227.25,
+          6.3,
+          410,
+          330
+        ]
+      },
+      {
+        "image": "animation/0098.png",
+        "rect": [
+          227.25,
+          6.3,
+          410,
+          330
+        ]
+      },
+      {
+        "image": "animation/0099.png",
+        "rect": [
+          264.25,
+          176.3,
+          347,
+          151
+        ]
+      },
+      {
+        "image": "animation/0100.png",
+        "rect": [
+          264.25,
+          176.3,
+          347,
+          151
+        ]
+      },
+      {
+        "image": "animation/0101.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0102.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0103.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0104.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0105.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0106.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0107.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0108.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0109.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0110.png",
+        "rect": [
+          318.25,
+          198.3,
+          293,
+          89
+        ]
+      },
+      {
+        "image": "animation/0111.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0112.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0113.png",
+        "rect": [
+          310.25,
+          198.3,
+          301,
+          89
+        ]
+      },
+      {
+        "image": "animation/0114.png",
+        "rect": [
+          309.25,
+          198.3,
+          302,
+          89
+        ]
+      },
+      {
+        "image": "animation/0115.png",
+        "rect": [
+          309.25,
+          198.3,
+          302,
+          89
+        ]
+      },
+      {
+        "image": "animation/0116.png",
+        "rect": [
+          308.25,
+          198.3,
+          303,
+          89
+        ]
+      },
+      {
+        "image": "animation/0117.png",
+        "rect": [
+          307.25,
+          198.3,
+          304,
+          89
+        ]
+      },
+      {
+        "image": "animation/0118.png",
+        "rect": [
+          307.25,
+          198.3,
+          304,
+          89
+        ]
+      },
+      {
+        "image": "animation/0119.png",
+        "rect": [
+          306.25,
+          198.3,
+          305,
+          89
+        ]
+      },
+      {
+        "image": "animation/0120.png",
+        "rect": [
+          306.25,
+          198.3,
+          305,
+          89
+        ]
+      },
+      {
+        "image": "animation/0121.png",
+        "rect": [
+          305.25,
+          198.3,
+          306,
+          89
+        ]
+      },
+      {
+        "image": "animation/0122.png",
+        "rect": [
+          305.25,
+          198.3,
+          306,
+          89
+        ]
+      },
+      {
+        "image": "animation/0123.png",
+        "rect": [
+          304.25,
+          198.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0124.png",
+        "rect": [
+          303.25,
+          198.3,
+          308,
+          89
+        ]
+      },
+      {
+        "image": "animation/0125.png",
+        "rect": [
+          303.25,
+          198.3,
+          308,
+          89
+        ]
+      },
+      {
+        "image": "animation/0126.png",
+        "rect": [
+          302.25,
+          198.3,
+          309,
+          89
+        ]
+      },
+      {
+        "image": "animation/0127.png",
+        "rect": [
+          302.25,
+          198.3,
+          309,
+          90
+        ]
+      },
+      {
+        "image": "animation/0128.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0129.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0130.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0131.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0132.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0133.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0134.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0135.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0136.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0137.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0138.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0139.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0140.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0141.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0142.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0143.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0144.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0145.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0146.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0147.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0148.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0149.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0150.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0151.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0152.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0153.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0154.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0155.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0156.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0157.png",
+        "rect": [
+          322.25,
+          198.3,
+          289,
+          89
+        ]
+      },
+      {
+        "image": "animation/0158.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0159.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0160.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0161.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0162.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0163.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0164.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0165.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0166.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0167.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0168.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0169.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0170.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0171.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0172.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0173.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0174.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0175.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0176.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0177.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0178.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0179.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0180.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0181.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0182.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0183.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0184.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0185.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0186.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0187.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0188.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0189.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0190.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0191.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0192.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0193.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0194.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0195.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0196.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0197.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0198.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0199.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0200.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0201.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0202.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0203.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0204.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0205.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0206.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0207.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0208.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0209.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0210.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0211.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0212.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0213.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0214.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0215.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0216.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0217.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0218.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0219.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0220.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0221.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0222.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0223.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0224.png",
+        "rect": [
+          320.25,
+          201.3,
+          305,
+          86
+        ]
+      },
+      {
+        "image": "animation/0225.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0226.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0227.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0228.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0229.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0230.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0231.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0232.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0233.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0234.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0235.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0236.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0237.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0238.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0239.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0240.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0241.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0242.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0243.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0244.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0245.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0246.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0247.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0248.png",
+        "rect": [
+          320.25,
+          172.3,
+          302,
+          115
+        ]
+      },
+      {
+        "image": "animation/0249.png",
+        "rect": [
+          320.25,
+          172.3,
+          302,
+          115
+        ]
+      },
+      {
+        "image": "animation/0250.png",
+        "rect": [
+          320.25,
+          172.3,
+          302,
+          115
+        ]
+      },
+      {
+        "image": "animation/0251.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0252.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0253.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0254.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0255.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0256.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0257.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0258.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0259.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0260.png",
+        "rect": [
+          320.25,
+          172.3,
+          302,
+          115
+        ]
+      },
+      {
+        "image": "animation/0261.png",
+        "rect": [
+          320.25,
+          172.3,
+          302,
+          115
+        ]
+      },
+      {
+        "image": "animation/0262.png",
+        "rect": [
+          320.25,
+          172.3,
+          302,
+          115
+        ]
+      },
+      {
+        "image": "animation/0263.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0264.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0265.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0266.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0267.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0268.png",
+        "rect": [
+          320.25,
+          165.3,
+          302,
+          122
+        ]
+      },
+      {
+        "image": "animation/0269.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0270.png",
+        "rect": [
+          320.25,
+          168.3,
+          302,
+          119
+        ]
+      },
+      {
+        "image": "animation/0271.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0272.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0273.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0274.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0275.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0276.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0277.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0278.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0279.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0280.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0281.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0282.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0283.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0284.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0285.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0286.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0287.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0288.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0289.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0290.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0291.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0292.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0293.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0294.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0295.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0296.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0297.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0298.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0299.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0300.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0301.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0302.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0303.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0304.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0305.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0306.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0307.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0308.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0309.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0310.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0311.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0312.png",
+        "rect": [
+          319.25,
+          172.3,
+          303,
+          115
+        ]
+      },
+      {
+        "image": "animation/0313.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0314.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0315.png",
+        "rect": [
+          319.25,
+          168.3,
+          303,
+          119
+        ]
+      },
+      {
+        "image": "animation/0316.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0317.png",
+        "rect": [
+          319.25,
+          165.3,
+          303,
+          122
+        ]
+      },
+      {
+        "image": "animation/0318.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0319.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0320.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0321.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0322.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0323.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0324.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0325.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0326.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0327.png",
+        "rect": [
+          319.25,
+          176.3,
+          303,
+          111
+        ]
+      },
+      {
+        "image": "animation/0328.png",
+        "rect": [
+          320.25,
+          176.3,
+          302,
+          111
+        ]
+      },
+      {
+        "image": "animation/0329.png",
+        "rect": [
+          320.25,
+          176.3,
+          302,
+          111
+        ]
+      },
+      {
+        "image": "animation/0330.png",
+        "rect": [
+          320.25,
+          201.3,
+          302,
+          86
+        ]
+      },
+      {
+        "image": "animation/0331.png",
+        "rect": [
+          320.25,
+          201.3,
+          302,
+          86
+        ]
+      },
+      {
+        "image": "animation/0332.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0333.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0334.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0335.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0336.png",
+        "rect": [
+          320.25,
+          202.3,
+          302,
+          85
+        ]
+      },
+      {
+        "image": "animation/0337.png",
+        "rect": [
+          320.25,
+          202.3,
+          315,
+          85
+        ]
+      },
+      {
+        "image": "animation/0338.png",
+        "rect": [
+          320.25,
+          202.3,
+          317,
+          85
+        ]
+      },
+      {
+        "image": "animation/0339.png",
+        "rect": [
+          320.25,
+          202.3,
+          318,
+          86
+        ]
+      },
+      {
+        "image": "animation/0340.png",
+        "rect": [
+          320.25,
+          202.3,
+          320,
+          86
+        ]
+      },
+      {
+        "image": "animation/0341.png",
+        "rect": [
+          320.25,
+          202.3,
+          320,
+          86
+        ]
+      },
+      {
+        "image": "animation/0342.png",
+        "rect": [
+          320.25,
+          202.3,
+          298,
+          85
+        ]
+      },
+      {
+        "image": "animation/0343.png",
+        "rect": [
+          320.25,
+          202.3,
+          298,
+          85
+        ]
+      },
+      {
+        "image": "animation/0344.png",
+        "rect": [
+          252.25,
+          182.3,
+          310,
+          106
+        ]
+      },
+      {
+        "image": "animation/0345.png",
+        "rect": [
+          252.25,
+          182.3,
+          310,
+          106
+        ]
+      },
+      {
+        "image": "animation/0346.png",
+        "rect": [
+          260.25,
+          168.3,
+          126,
+          121
+        ]
+      },
+      {
+        "image": "animation/0347.png",
+        "rect": [
+          291.25,
+          168.3,
+          114,
+          110
+        ]
+      },
+      {
+        "image": "animation/0348.png",
+        "rect": [
+          306.25,
+          174.3,
+          88,
+          94
+        ]
+      },
+      {
+        "image": "animation/0349.png",
+        "rect": [
+          308.25,
+          149.3,
+          70,
+          108
+        ]
+      },
+      {
+        "image": "animation/0350.png",
+        "rect": [
+          290.25,
+          147.3,
+          85,
+          110
+        ]
+      },
+      {
+        "image": "animation/0351.png",
+        "rect": [
+          295.25,
+          143.3,
+          77,
+          114
+        ]
+      },
+      {
+        "image": "animation/0352.png",
+        "rect": [
+          311.25,
+          142.3,
+          69,
+          115
+        ]
+      },
+      {
+        "image": "animation/0353.png",
+        "rect": [
+          318.25,
+          144.3,
+          57,
+          119
+        ]
+      },
+      {
+        "image": "animation/0354.png",
+        "rect": [
+          320.25,
+          135.3,
+          51,
+          128
+        ]
+      },
+      {
+        "image": "animation/0355.png",
+        "rect": [
+          310.25,
+          131.3,
+          61,
+          158
+        ]
+      },
+      {
+        "image": "animation/0356.png",
+        "rect": [
+          310.25,
+          129.3,
+          61,
+          160
+        ]
+      },
+      {
+        "image": "animation/0357.png",
+        "rect": [
+          308.25,
+          129.3,
+          65,
+          159
+        ]
+      },
+      {
+        "image": "animation/0358.png",
+        "rect": [
+          308.25,
+          129.3,
+          65,
+          159
+        ]
+      },
+      {
+        "image": "animation/0359.png",
+        "rect": [
+          314.25,
+          129.3,
+          54,
+          158
+        ]
+      },
+      {
+        "image": "animation/0360.png",
+        "rect": [
+          314.25,
+          126.3,
+          54,
+          161
+        ]
+      },
+      {
+        "image": "animation/0361.png",
+        "rect": [
+          313.25,
+          126.3,
+          55,
+          161
+        ]
+      },
+      {
+        "image": "animation/0362.png",
+        "rect": [
+          313.25,
+          126.3,
+          55,
+          161
+        ]
+      },
+      {
+        "image": "animation/0363.png",
+        "rect": [
+          313.25,
+          131.3,
+          55,
+          156
+        ]
+      },
+      {
+        "image": "animation/0364.png",
+        "rect": [
+          313.25,
+          130.3,
+          55,
+          157
+        ]
+      },
+      {
+        "image": "animation/0365.png",
+        "rect": [
+          313.25,
+          129.3,
+          55,
+          158
+        ]
+      },
+      {
+        "image": "animation/0366.png",
+        "rect": [
+          313.25,
+          128.3,
+          55,
+          159
+        ]
+      },
+      {
+        "image": "animation/0367.png",
+        "rect": [
+          313.25,
+          127.3,
+          55,
+          160
+        ]
+      },
+      {
+        "image": "animation/0368.png",
+        "rect": [
+          313.25,
+          127.3,
+          55,
+          160
+        ]
+      },
+      {
+        "image": "animation/0369.png",
+        "rect": [
+          313.25,
+          126.3,
+          55,
+          161
+        ]
+      },
+      {
+        "image": "animation/0370.png",
+        "rect": [
+          313.25,
+          126.3,
+          55,
+          161
+        ]
+      },
+      {
+        "image": "animation/0371.png",
+        "rect": [
+          313.25,
+          125.3,
+          55,
+          162
+        ]
+      },
+      {
+        "image": "animation/0372.png",
+        "rect": [
+          313.25,
+          125.3,
+          55,
+          162
+        ]
+      },
+      {
+        "image": "animation/0373.png",
+        "rect": [
+          313.25,
+          125.3,
+          55,
+          162
+        ]
+      },
+      {
+        "image": "animation/0374.png",
+        "rect": [
+          313.25,
+          125.3,
+          55,
+          162
+        ]
+      },
+      {
+        "image": "animation/0375.png",
+        "rect": [
+          313.25,
+          126.3,
+          55,
+          161
+        ]
+      },
+      {
+        "image": "animation/0376.png",
+        "rect": [
+          313.25,
+          126.3,
+          55,
+          161
+        ]
+      },
+      {
+        "image": "animation/0377.png",
+        "rect": [
+          313.25,
+          127.3,
+          55,
+          160
+        ]
+      },
+      {
+        "image": "animation/0378.png",
+        "rect": [
+          313.25,
+          128.3,
+          55,
+          159
+        ]
+      },
+      {
+        "image": "animation/0379.png",
+        "rect": [
+          313.25,
+          128.3,
+          55,
+          159
+        ]
+      },
+      {
+        "image": "animation/0380.png",
+        "rect": [
+          313.25,
+          129.3,
+          55,
+          158
+        ]
+      },
+      {
+        "image": "animation/0381.png",
+        "rect": [
+          313.25,
+          130.3,
+          55,
+          157
+        ]
+      },
+      {
+        "image": "animation/0382.png",
+        "rect": [
+          313.25,
+          131.3,
+          55,
+          156
+        ]
+      },
+      {
+        "image": "animation/0383.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0384.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0385.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0386.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0387.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0388.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0389.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0390.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0391.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0392.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0393.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0394.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0395.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0396.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0397.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0398.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0399.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0400.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0401.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0402.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0403.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0404.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0405.png",
+        "rect": [
+          313.25,
+          200.3,
+          55,
+          87
+        ]
+      },
+      {
+        "image": "animation/0406.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0407.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0408.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0409.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0410.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0411.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0412.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0413.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0414.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0415.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0416.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0417.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0418.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0419.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0420.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0421.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0422.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0423.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0424.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0425.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0426.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0427.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0428.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0429.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0430.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0431.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0432.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0433.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0434.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0435.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0436.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0437.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0438.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0439.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0440.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0441.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0442.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0443.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0444.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0445.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0446.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0447.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0448.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0449.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0450.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0451.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0452.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0453.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0454.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0455.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0456.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0457.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0458.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0459.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0460.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0461.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0462.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0463.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0464.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0465.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0466.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0467.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0468.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0469.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0470.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0471.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0472.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0473.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0474.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0475.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0476.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0477.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          90
+        ]
+      },
+      {
+        "image": "animation/0478.png",
+        "rect": [
+          322.25,
+          203.3,
+          307,
+          88
+        ]
+      },
+      {
+        "image": "animation/0479.png",
+        "rect": [
+          322.25,
+          202.3,
+          307,
+          89
+        ]
+      },
+      {
+        "image": "animation/0480.png",
+        "rect": [
+          322.25,
+          203.3,
+          311,
+          87
+        ]
+      },
+      {
+        "image": "animation/0481.png",
+        "rect": [
+          322.25,
+          202.3,
+          311,
+          88
+        ]
+      },
+      {
+        "image": "animation/0482.png",
+        "rect": [
+          322.25,
+          203.3,
+          311,
+          86
+        ]
+      },
+      {
+        "image": "animation/0483.png",
+        "rect": [
+          316.25,
+          95.3,
+          317,
+          199
+        ]
+      },
+      {
+        "image": "animation/0484.png",
+        "rect": [
+          316.25,
+          95.3,
+          317,
+          199
+        ]
+      },
+      {
+        "image": "animation/0485.png",
+        "rect": [
+          304.25,
+          93.3,
+          329,
+          197
+        ]
+      },
+      {
+        "image": "animation/0486.png",
+        "rect": [
+          304.25,
+          93.3,
+          329,
+          197
+        ]
+      },
+      {
+        "image": "animation/0487.png",
+        "rect": [
+          307.25,
+          93.3,
+          326,
+          198
+        ]
+      },
+      {
+        "image": "animation/0488.png",
+        "rect": [
+          307.25,
+          93.3,
+          326,
+          198
+        ]
+      },
+      {
+        "image": "animation/0489.png",
+        "rect": [
+          303.25,
+          92.3,
+          330,
+          198
+        ]
+      },
+      {
+        "image": "animation/0490.png",
+        "rect": [
+          303.25,
+          92.3,
+          330,
+          198
+        ]
+      },
+      {
+        "image": "animation/0491.png",
+        "rect": [
+          319.25,
+          92.3,
+          314,
+          199
+        ]
+      },
+      {
+        "image": "animation/0492.png",
+        "rect": [
+          319.25,
+          92.3,
+          314,
+          199
+        ]
+      },
+      {
+        "image": "animation/0493.png",
+        "rect": [
+          303.25,
+          92.3,
+          330,
+          198
+        ]
+      },
+      {
+        "image": "animation/0494.png",
+        "rect": [
+          303.25,
+          92.3,
+          330,
+          198
+        ]
+      },
+      {
+        "image": "animation/0495.png",
+        "rect": [
+          318.25,
+          92.3,
+          315,
+          199
+        ]
+      },
+      {
+        "image": "animation/0496.png",
+        "rect": [
+          318.25,
+          92.3,
+          315,
+          199
+        ]
+      },
+      {
+        "image": "animation/0497.png",
+        "rect": [
+          316.25,
+          95.3,
+          317,
+          199
+        ]
+      },
+      {
+        "image": "animation/0498.png",
+        "rect": [
+          318.25,
+          146.3,
+          315,
+          143
+        ]
+      },
+      {
+        "image": "animation/0499.png",
+        "rect": [
+          318.25,
+          146.3,
+          315,
+          143
+        ]
+      },
+      {
+        "image": "animation/0500.png",
+        "rect": [
+          318.25,
+          146.3,
+          315,
+          143
+        ]
+      },
+      {
+        "image": "animation/0501.png",
+        "rect": [
+          320.25,
+          146.3,
+          313,
+          143
+        ]
+      },
+      {
+        "image": "animation/0502.png",
+        "rect": [
+          320.25,
+          146.3,
+          313,
+          143
+        ]
+      },
+      {
+        "image": "animation/0503.png",
+        "rect": [
+          322.25,
+          146.3,
+          311,
+          143
+        ]
+      },
+      {
+        "image": "animation/0504.png",
+        "rect": [
+          322.25,
+          146.3,
+          311,
+          143
+        ]
+      },
+      {
+        "image": "animation/0505.png",
+        "rect": [
+          323.25,
+          146.3,
+          310,
+          143
+        ]
+      },
+      {
+        "image": "animation/0506.png",
+        "rect": [
+          323.25,
+          146.3,
+          310,
+          143
+        ]
+      },
+      {
+        "image": "animation/0507.png",
+        "rect": [
+          323.25,
+          146.3,
+          310,
+          143
+        ]
+      },
+      {
+        "image": "animation/0508.png",
+        "rect": [
+          323.25,
+          146.3,
+          310,
+          143
+        ]
+      },
+      {
+        "image": "animation/0509.png",
+        "rect": [
+          323.25,
+          146.3,
+          310,
+          143
+        ]
+      },
+      {
+        "image": "animation/0510.png",
+        "rect": [
+          300.25,
+          147.3,
+          333,
+          142
+        ]
+      },
+      {
+        "image": "animation/0511.png",
+        "rect": [
+          300.25,
+          147.3,
+          333,
+          142
+        ]
+      },
+      {
+        "image": "animation/0512.png",
+        "rect": [
+          300.25,
+          148.3,
+          333,
+          141
+        ]
+      },
+      {
+        "image": "animation/0513.png",
+        "rect": [
+          271.25,
+          148.3,
+          362,
+          151
+        ]
+      },
+      {
+        "image": "animation/0514.png",
+        "rect": [
+          271.25,
+          148.3,
+          362,
+          151
+        ]
+      },
+      {
+        "image": "animation/0515.png",
+        "rect": [
+          261.25,
+          148.3,
+          372,
+          147
+        ]
+      },
+      {
+        "image": "animation/0516.png",
+        "rect": [
+          261.25,
+          149.3,
+          372,
+          146
+        ]
+      },
+      {
+        "image": "animation/0517.png",
+        "rect": [
+          261.25,
+          201.3,
+          372,
+          94
+        ]
+      },
+      {
+        "image": "animation/0518.png",
+        "rect": [
+          261.25,
+          201.3,
+          372,
+          94
+        ]
+      },
+      {
+        "image": "animation/0519.png",
+        "rect": [
+          261.25,
+          184.3,
+          372,
+          111
+        ]
+      },
+      {
+        "image": "animation/0520.png",
+        "rect": [
+          261.25,
+          184.3,
+          372,
+          111
+        ]
+      },
+      {
+        "image": "animation/0521.png",
+        "rect": [
+          261.25,
+          195.3,
+          372,
+          100
+        ]
+      },
+      {
+        "image": "animation/0522.png",
+        "rect": [
+          261.25,
+          195.3,
+          372,
+          100
+        ]
+      },
+      {
+        "image": "animation/0523.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0524.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0525.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0526.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0527.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0528.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0529.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0530.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0531.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0532.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0533.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0534.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0535.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0536.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0537.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0538.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0539.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0540.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0541.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0542.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0543.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0544.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0545.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0546.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0547.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0548.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0549.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0550.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0551.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0552.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0553.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0554.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0555.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0556.png",
+        "rect": [
+          261.25,
+          193.3,
+          372,
+          102
+        ]
+      },
+      {
+        "image": "animation/0557.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0558.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0559.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0560.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0561.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0562.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0563.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0564.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0565.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0566.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0567.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0568.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0569.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0570.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0571.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0572.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0573.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0574.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0575.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0576.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0577.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0578.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0579.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0580.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0581.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0582.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0583.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0584.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0585.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0586.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0587.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0588.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0589.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0590.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0591.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0592.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0593.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0594.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0595.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0596.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0597.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0598.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0599.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0600.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0601.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0602.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0603.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0604.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0605.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0606.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0607.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0608.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0609.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0610.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0611.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      },
+      {
+        "image": "animation/0612.png",
+        "rect": [
+          261.25,
+          193.3,
+          368,
+          102
+        ]
+      }
+    ],
+    "source_frames_sha256": "d3dd2d0b627131a4e93e9a4c3f383949fa87a3033dab68676741c068ee179a6f"
+  }
+}

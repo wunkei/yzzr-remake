@@ -17,10 +17,11 @@ import pygame
 from hidpi import get_scaled_cjk_font, scale_point, scale_rect, scale_surface_cached
 from levels import ALL_STAGES, STAGES, Stage
 from monster_system import Platform
-from sel_map import OriginalSelMap
+from sel_map import ASSETS as SEL_MAP_ASSETS, OriginalSelMap
 from town_ui import OriginalTownInterface
 from ui_hitbox import ContentHitbox
 from stage_progression import StageProgression
+from loading_progress import loading_checkpoint
 
 WIDTH, HEIGHT = 940, 580
 GROUND_Y = 510
@@ -257,9 +258,11 @@ class LobbyScene:
                 self.background = pygame.image.load(str(bg_path)).convert()
             except Exception:
                 self.background = None
+        loading_checkpoint()
 
         if _DOOR_DIR.is_dir():
             for i in range(1, 17):
+                loading_checkpoint()
                 fpath = _DOOR_DIR / f"{i}.png"
                 if fpath.is_file():
                     try:
@@ -276,6 +279,7 @@ class LobbyScene:
             "backdrop": "462.png",
             "clouds": "501.png",
         }.items():
+            loading_checkpoint()
             path = map_dir / filename
             if not path.is_file():
                 continue
@@ -296,6 +300,12 @@ class LobbyScene:
 
     def open_map(self) -> None:
         """goGameXX -> SelMap.Open(): close other panels and open page one."""
+        if not SEL_MAP_ASSETS.loaded and hasattr(self.game, "_load_scene"):
+            self.game._load_scene(self._open_map, "LOBBY")
+        else:
+            self._open_map()
+
+    def _open_map(self) -> None:
         if self.game and getattr(self.game, "bag_modal", None):
             self.game._set_bag_open(False)
         self.map_page = 1

@@ -20,6 +20,7 @@ from hidpi import (
     upscale_surface_crisp,
 )
 from ui_hitbox import ContentHitbox
+from loading_progress import loading_checkpoint
 from inventory_equipment import (
     ALL_EQUIPMENT_DEFS as EQUIPMENT_DEFS,
     EQUIPMENT_SLOT_LABELS,
@@ -396,7 +397,6 @@ class HudAndBagAssets:
     def ensure_loaded(self) -> None:
         if self._loaded:
             return
-        self._loaded = True
         if (HUD_DIR / "manifest.json").is_file():
             self.hud_manifest = json.loads((HUD_DIR / "manifest.json").read_text("utf-8"))
         if (BAG_DIR / "manifest.json").is_file():
@@ -406,6 +406,7 @@ class HudAndBagAssets:
             if not folder.is_dir():
                 continue
             for png in folder.glob("*.png"):
+                loading_checkpoint()
                 if png.stem.endswith("_sheet"):
                     continue
                 loaded = self._load_png(png)
@@ -414,6 +415,7 @@ class HudAndBagAssets:
 
         if BAG_ITEMS_DIR.is_dir():
             for png in BAG_ITEMS_DIR.glob("*.png"):
+                loading_checkpoint()
                 loaded = self._load_png(png)
                 if loaded is not None:
                     self.item_icons[png.name] = loaded
@@ -428,9 +430,11 @@ class HudAndBagAssets:
             "skill_cd": ("skill_cd_sheet.png", 50),
         }
         for key, (fname, default_count) in sheet_specs.items():
+            loading_checkpoint()
             cnt = int(self.hud_manifest.get(key, {}).get("count", default_count))
             sheet_surf = self._load_png(HUD_DIR / fname)
             self.sheets[key] = self._slice_vertical_sheet(sheet_surf, cnt)
+        self._loaded = True
 
     def get_boss_bar_surface(self, color: tuple[int, int, int]) -> pygame.Surface | None:
         self.ensure_loaded()

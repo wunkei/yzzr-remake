@@ -17,6 +17,8 @@ from typing import Any, Callable
 
 import pygame
 
+from loading_progress import loading_checkpoint
+
 @dataclass
 class Platform:
     rect: pygame.Rect
@@ -247,6 +249,7 @@ def load_enemy_sprites(key: Any) -> dict[int, pygame.Surface]:
     frames: dict[int, pygame.Surface] = {}
     if folder.is_dir():
         for frame_idx in range(1, max_frame + 1):
+            loading_checkpoint()
             img_path = folder / f"{frame_idx}.png"
             if img_path.is_file():
                 try:

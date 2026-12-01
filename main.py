@@ -6,6 +6,7 @@ import os
 import random
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 import pygame
@@ -38,11 +39,15 @@ from monster_system import (
     MonsterVisual,
     Platform,
     load_dummy_sprites,
+    load_enemy_sprites,
+    load_stage12_enemy_manifest,
     source_enemy_damage,
 )
 from start_screen import STAGE_SIZE, StartScreen, _enable_windows_dpi_awareness
 from ui_hitbox import ContentHitbox
 from frame_cache import LazyFrames
+from loading_progress import LoadingProgress, loading_checkpoint
+from loading_screen import OriginalLoadingScreen
 
 
 WIDTH, HEIGHT = STAGE_SIZE
@@ -2263,21 +2268,28 @@ class Game:
         self.stage_offset = (0, 0)
         self._init_display(self.default_scale, explicit=(window_scale is not None))
         self.clock = pygame.time.Clock()
-        self._init_fonts()
-        self.sound_manager = SoundManager()
-        self.player_visual = OriginalCharacterVisual()
+        self.loading_screen = OriginalLoadingScreen()
+        self._active_loading = False
+        self._loading_epoch = 0
+        with self._loading_session(15) as loading:
+            self._load_initial_assets(loading)
+
+    def _load_initial_assets(self, loading):
+        loading.run(self._init_fonts)
+        self.sound_manager = loading.run(SoundManager)
+        self.player_visual = loading.run(OriginalCharacterVisual)
         self.show_hitboxes = False
         self.menu_hitboxes: dict[str, pygame.Rect] = {}
         self.hud_hitboxes: dict[str, pygame.Rect] = {}
-        self.inventory = InventoryState()
-        self.hud = OriginalHUD()
-        self.bag_modal = InventoryBagModal()
+        self.inventory = loading.run(InventoryState)
+        self.hud = loading.run(OriginalHUD)
+        self.bag_modal = loading.run(InventoryBagModal)
         set_render_quality('high')
         self._hud_toast_msg = ""
         self._hud_toast_timer = 0.0
         self._last_dt = 1.0 / FPS
 
-        self.start_screen = StartScreen(render_scale=self.render_scale)
+        self.start_screen = loading.run(StartScreen, render_scale=self.render_scale)
         self.save_path = ROOT / 'python_save_slots.json'
         try:
             self.start_screen.set_save_entries(slot_labels(self.save_path))
@@ -2299,13 +2311,61 @@ class Game:
         self.target_starting_level = 1
         self.mouse_stage_pos = None
         self.dummy_frames = {}
-        self.lobby = LobbyScene(self)
+        self.lobby = loading.run(LobbyScene, self)
 
-        self._load_stage_backgrounds()
-        self._load_door_frames()
-        self._load_dummy_frames()
-        self._load_settlement_assets()
-        self.reset(level=1, full=True)
+        loading.run(self._load_stage_backgrounds)
+        loading.run(self._load_door_frames)
+        loading.run(self._load_dummy_frames)
+        loading.run(self._load_settlement_assets)
+        loading.run(self._ensure_ui_systems)
+        loading.run(self.reset, level=1, full=True)
+        # Decode the first title frame before declaring the scene ready.
+        loading.run(self.start_screen.draw)
+
+    @contextmanager
+    def _loading_session(self, total):
+        self._active_loading = True
+        self._loading_epoch += 1
+        try:
+            yield LoadingProgress(total, self._draw_loading, self._pump_loading_events)
+        finally:
+            self._active_loading = False
+            if getattr(self, "player", None):
+                self.player.clear_input()
+            if hasattr(self, "system_menu") and hasattr(self, "lobby"):
+                self._cancel_pointer()
+            # Loading time must not become movement or cooldown time.
+            self.clock.tick()
+
+    def _draw_loading(self, status, elapsed):
+        self.loading_screen.draw(self.screen, status, elapsed, self.render_scale)
+        self._present()
+
+    def _pump_loading_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                raise SystemExit
+            if event.type == pygame.VIDEORESIZE and not self.is_fullscreen:
+                self.window = pygame.display.set_mode(event.size, pygame.RESIZABLE)
+                self._sync_viewport_from_window()
+        # Gameplay input received during loading is deliberately consumed.
+
+    def _load_scene(self, operation, state, *args, **kwargs):
+        if getattr(self, "_active_loading", False) or not hasattr(self, "loading_screen"):
+            return operation(*args, **kwargs)
+        with self._loading_session(2) as loading:
+            result = loading.run(operation, *args, **kwargs)
+            loading.run(self._prepare_scene_frame, state)
+        return result
+
+    def _prepare_scene_frame(self, state):
+        previous_state, previous_dt = self.game_state, self._last_dt
+        try:
+            self.game_state, self._last_dt = state, 0.0
+            self.draw(present=False)
+        finally:
+            self.game_state, self._last_dt = previous_state, previous_dt
 
     def _init_display(self, scale: float, *, fullscreen: bool = False, explicit: bool = False):
         is_dummy = os.environ.get("SDL_VIDEODRIVER") == "dummy"
@@ -2551,17 +2611,25 @@ class Game:
             return by_path.get(p)
 
         if not _STAGE_BACKGROUND_CACHE:
-            for level, stage in ALL_STAGES.items():
+            backgrounds = {}
+            for index, (level, stage) in enumerate(ALL_STAGES.items(), 1):
                 surf = _load_bg(stage.background)
                 if surf is not None:
-                    _STAGE_BACKGROUND_CACHE[level] = surf
+                    backgrounds[level] = surf
+                loading_checkpoint(index, len(ALL_STAGES) + sum(map(len, STAGE_SUBMAPS.values())))
+            _STAGE_BACKGROUND_CACHE.update(backgrounds)
 
         if not _STAGE_SUBMAP_CACHE:
+            submaps = {}
+            index = len(ALL_STAGES)
             for level, sub_dict in STAGE_SUBMAPS.items():
                 for sub_idx, p in sub_dict.items():
                     surf = _load_bg(p)
                     if surf is not None:
-                        _STAGE_SUBMAP_CACHE[(level, sub_idx)] = surf
+                        submaps[(level, sub_idx)] = surf
+                    index += 1
+                    loading_checkpoint(index, len(ALL_STAGES) + sum(map(len, STAGE_SUBMAPS.values())))
+            _STAGE_SUBMAP_CACHE.update(submaps)
 
         self.bg_surfaces = _STAGE_BACKGROUND_CACHE
         self.submap_surfaces = _STAGE_SUBMAP_CACHE
@@ -2569,6 +2637,7 @@ class Game:
     def _load_door_frames(self):
         global _DOOR_FRAMES_CACHE
         if not _DOOR_FRAMES_CACHE:
+            frames = []
             door_dir = ROOT / "python_assets" / "door"
             if not door_dir.is_dir() or not list(door_dir.glob("*.png")):
                 door_dir = ROOT / "Map0_v1910/sprites/DefineSprite_181_src.Door"
@@ -2577,23 +2646,29 @@ class Game:
                     fpath = door_dir / f"{i}.png"
                     if fpath.is_file():
                         try:
-                            _DOOR_FRAMES_CACHE.append(pygame.image.load(str(fpath)))
+                            frames.append(pygame.image.load(str(fpath)))
                         except Exception:
                             pass
+                    loading_checkpoint(i, 16)
+            _DOOR_FRAMES_CACHE.extend(frames)
         self.door_frames = _DOOR_FRAMES_CACHE
 
     def _load_dummy_frames(self):
         global _DUMMY_FRAMES_CACHE
         if not _DUMMY_FRAMES_CACHE:
+            first_frames = {}
             for i in range(1, 5):
                 sprites = load_dummy_sprites(i)
                 if sprites and 1 in sprites:
-                    _DUMMY_FRAMES_CACHE[i] = sprites[1]
+                    first_frames[i] = sprites[1]
+                loading_checkpoint(i, 4)
+            _DUMMY_FRAMES_CACHE.update(first_frames)
         self.dummy_frames = _DUMMY_FRAMES_CACHE
 
     def _load_settlement_assets(self):
         global _SETTLEMENT_ASSETS_CACHE
         if not _SETTLEMENT_ASSETS_CACHE:
+            assets = {}
             s_dir = ROOT / "python_assets" / "settlement"
             files = {
                 "winshow_bg": "winshow_bg.jpg",
@@ -2611,16 +2686,18 @@ class Game:
                 for state in ('down', 'hit'):
                     files[f'{prefix}_{state}'] = f'{prefix}_{state}.png'
             has_display = pygame.display.get_surface() is not None
-            for key, fname in files.items():
+            for index, (key, fname) in enumerate(files.items(), 1):
                 fp = s_dir / fname
                 if fp.is_file():
                     try:
                         img = pygame.image.load(str(fp))
                         if has_display:
                             img = img.convert_alpha() if fname.endswith(".png") else img.convert()
-                        _SETTLEMENT_ASSETS_CACHE[key] = img
+                        assets[key] = img
                     except Exception:
                         pass
+                loading_checkpoint(index, len(files))
+            _SETTLEMENT_ASSETS_CACHE.update(assets)
         self.settlement_assets = _SETTLEMENT_ASSETS_CACHE
 
     def get_current_door_info(self) -> tuple[str, tuple[float, float]]:
@@ -2746,7 +2823,7 @@ class Game:
         self._complete_stage_winshow()
         return True
 
-    def _render_stage_canvas(self, canvas):
+    def _render_stage_canvas(self, canvas, *, present=True):
         target_sz = self.screen.get_size()
         if canvas.get_size() == target_sz:
             self.screen.blit(canvas, (0, 0))
@@ -2754,7 +2831,8 @@ class Game:
             rendered = pygame.transform.smoothscale(canvas, target_sz)
             self.screen.fill((0, 0, 0))
             self.screen.blit(rendered, (0, 0))
-        self._present()
+        if present:
+            self._present()
 
     def _map_mouse_to_stage(self, pos):
         win = getattr(self, "window", self.screen)
@@ -2878,6 +2956,9 @@ class Game:
             self.wave_banner_timer = 2.5
 
     def enter_lobby(self, slot=None):
+        return self._load_scene(self._enter_lobby, "LOBBY", slot=slot)
+
+    def _enter_lobby(self, slot=None):
         self._ensure_ui_systems()
         self.world_loot.clear()
         self.system_menu.close()
@@ -2934,6 +3015,9 @@ class Game:
         self.game_state = "PLAYING"
 
     def reset(self, level=1, full=False):
+        return self._load_scene(self._reset, "PLAYING", level=level, full=full)
+
+    def _reset(self, level=1, full=False):
         self._ensure_ui_systems()
         self.world_loot.clear()
         self._set_bag_open(False)
@@ -3020,6 +3104,9 @@ class Game:
             self.enemies.append(enemy)
 
     def spawn_wave(self):
+        return self._load_scene(self._spawn_wave, "PLAYING")
+
+    def _spawn_wave(self):
         if hasattr(self, "world_loot") and getattr(self, "current_level", 1) != 888:
             self.world_loot.clear()
         self.wave += 1
@@ -3030,6 +3117,15 @@ class Game:
                                                        getattr(self, "current_difficulty", "普通"))
             self.volcano_projectiles = VolcanoProjectiles()
             self.volcano_hazards = VolcanoHazards()
+            # These enemies arrive after the source's spawn delay; load their
+            # art now so that delay does not end with a disk-read hitch.
+            config = self.volcano_encounter.config
+            roster = set(config["monster_sequence"]) | set(config["random_pool"]) | {config["boss_id"]}
+            if config["boss_id"]:
+                roster.add(22)  # The volcano boss summons firebirds.
+            for key, info in load_stage12_enemy_manifest().items():
+                if info.get("monster_id", -1) in roster:
+                    load_enemy_sprites(key)
             self.wave_banner_text = f"火山的噩梦 · 第 {self.wave}/5 区域"
             return
         if getattr(self, "current_level", 1) == 888:
@@ -4453,7 +4549,7 @@ class Game:
                 return True
         return False
 
-    def draw(self):
+    def draw(self, *, present=True):
         s = getattr(self, "render_scale", 1.0)
         f20 = self._sfont(20)
         f24 = self._sfont(24)
@@ -4465,21 +4561,21 @@ class Game:
             canvas = self.start_screen.draw()
             if self.show_hitboxes:
                 self.draw_ui_hitboxes_overlay(canvas, self.start_screen.hitboxes, self.mouse_stage_pos)
-            self._render_stage_canvas(canvas)
+            self._render_stage_canvas(canvas, present=present)
             return
         if current_state == "OPENING" and getattr(self, "opening_cutscene", None):
             self.opening_cutscene.set_render_scale(s)
             canvas = self.opening_cutscene.draw(self.mouse_stage_pos)
             if self.show_hitboxes:
                 self.draw_ui_hitboxes_overlay(canvas, self.opening_cutscene.hitboxes, self.mouse_stage_pos)
-            self._render_stage_canvas(canvas)
+            self._render_stage_canvas(canvas, present=present)
             return
         if current_state == "WEAPON_SELECT" and getattr(self, "weapon_screen", None):
             self.weapon_screen.set_render_scale(s)
             canvas = self.weapon_screen.draw(self.mouse_stage_pos)
             if self.show_hitboxes:
                 self.draw_ui_hitboxes_overlay(canvas, self.weapon_screen.hitboxes, self.mouse_stage_pos)
-            self._render_stage_canvas(canvas)
+            self._render_stage_canvas(canvas, present=present)
             return
         if (current_state == "LOBBY" or (current_state == "PAUSED" and
                 getattr(self, "_pause_return_state", "PLAYING") == "LOBBY")) and hasattr(self, "lobby"):
@@ -4493,7 +4589,8 @@ class Game:
                 self._draw_pause_menu()
                 if self.show_hitboxes:
                     self.draw_ui_hitboxes_overlay(self.screen, self.menu_hitboxes, mpos)
-                self._present()
+                if present:
+                    self._present()
                 return
             if self.bag_modal.is_open:
                 self.bag_modal.draw(
@@ -4512,7 +4609,8 @@ class Game:
                     overlay_boxes.update(self.hud_hitboxes)
                 self.draw_ui_hitboxes_overlay(self.screen, overlay_boxes, mpos)
             self.system_menu.draw(self.screen, mpos, s)
-            self._present()
+            if present:
+                self._present()
             return
 
         self.menu_hitboxes.clear()
@@ -4842,13 +4940,17 @@ class Game:
 
         if current_state == 'PLAYING':
             self.system_menu.draw(self.screen, mpos, s)
-        self._present()
+        if present:
+            self._present()
 
     def run(self):
         running = True
         while running:
             dt = min(self.clock.tick(FPS) / 1000, 0.04)
+            input_epoch = self._loading_epoch
             for event in pygame.event.get():
+                if input_epoch != self._loading_epoch and event.type not in (pygame.QUIT, pygame.VIDEORESIZE):
+                    continue
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.VIDEORESIZE:

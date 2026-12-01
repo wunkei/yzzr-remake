@@ -10,6 +10,7 @@ import pygame
 from hidpi import get_scaled_cjk_font, upscale_surface_crisp
 from ui_hitbox import ContentHitbox
 from stage_progression import StageProgression
+from loading_progress import loading_checkpoint
 
 ROOT = Path(__file__).resolve().parent
 SEL_MAP_DIR = ROOT / "python_assets" / "sel_map"
@@ -130,16 +131,14 @@ class _SelMapAssetBank:
         self.manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
         def _load(rel: str, alpha: bool = True) -> None:
+            loading_checkpoint()
             p = SEL_MAP_DIR / rel
             if not p.is_file():
                 return
-            try:
-                im = pygame.image.load(str(p))
-                if pygame.display.get_surface() is not None:
-                    im = im.convert_alpha() if alpha else im.convert()
-                self.surfaces[rel] = im
-            except Exception:
-                pass
+            im = pygame.image.load(str(p))
+            if pygame.display.get_surface() is not None:
+                im = im.convert_alpha() if alpha else im.convert()
+            self.surfaces[rel] = im
 
         for page in (1, 2, 3, 4):
             _load(f"pages/page_{page}.png", alpha=False)
