@@ -1,0 +1,16 @@
+{
+  "monster_id": 23,
+  "source": "Enemy7_v2.swf",
+  "symbol": "熔岩魔",
+  "symbol_id": 247,
+  "frame": 1,
+  "native_frame": "enemies/volcano_boss/1.png",
+  "crop": [
+    145,
+    20,
+    320,
+    195
+  ],
+  "output": "hud/boss_portrait_23.png",
+  "note": "Head and shoulder crop of original body frame; no separate portrait symbol exists in Enemy7_v2.swf."
+}

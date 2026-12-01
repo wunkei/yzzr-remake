@@ -1469,7 +1469,11 @@ class OriginalHUD:
         meta = ASSETS.hud_manifest.get("boss", {})
         bar_rx, bar_ry, bar_rw, bar_rh = [round(v * scale) for v in meta.get("bar_rect", [53, 24, 392, 26])]
         bname = str(getattr(boss, "name", ""))
-        portrait_key = "hud/boss_portrait_2" if ("长脖" in bname or "龙魔" in bname) else "hud/boss_portrait_1"
+        if getattr(boss, "monster_id", None) == 23:
+            # Enemy7's lava demon: original body frame 1 head/shoulder crop.
+            portrait_key = "hud/boss_portrait_23"
+        else:
+            portrait_key = "hud/boss_portrait_2" if ("长脖" in bname or "龙魔" in bname) else "hud/boss_portrait_1"
         pbg = ASSETS.surfaces.get("hud/boss_portrait_bg")
         pimg = ASSETS.surfaces.get(portrait_key) or ASSETS.surfaces.get("hud/boss_portrait_1")
         prx, pry, prw, prh = [round(v * scale) for v in meta.get("portrait_rect", [2, 2, 47, 47])]
