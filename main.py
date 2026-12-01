@@ -579,6 +579,9 @@ class OriginalCharacterVisual:
 
     FPS = ANIMATION_FPS  # Current animation playback rate; source movement uses MOVEMENT_FPS.
     FRAME_COUNT = 413
+    # Stable foot anchor for the native frame canvas. Hair/helmet silhouettes
+    # must not move the body, clothing, weapon or gameplay collision origin.
+    NATIVE_FRAME_ANCHOR = (416, 219)
     FIXED_SPRITE_DIR = ROOT / "python_assets" / "player0_fixed_frames"
     HEADLESS_SPRITE_DIR = ROOT / "python_assets" / "player0_headless_frames"
     ORIGINAL_SPRITE_DIR = (
@@ -624,8 +627,8 @@ class OriginalCharacterVisual:
     }
     CHARACTER_CACHE_DIR = ROOT / "python_assets" / "character_cache"
     CHARACTER_CACHE_MANIFEST = CHARACTER_CACHE_DIR / "manifest.json"
-    # Version 3 restores the shared SWF root and body-synchronized weapon frames.
-    CHARACTER_CACHE_VERSION = 3
+    # Version 4 uses native vector heads and precomputed per-frame shadows.
+    CHARACTER_CACHE_VERSION = 4
     COSTUME_KEYS = ("default", "s4")
     WEAPON_KEYS = ("gold9", "gold11", "blue1", "blue4", "rose")
     # Player.as calls SkinPlay("技能2") on the same skin_W child that is
@@ -701,8 +704,7 @@ class OriginalCharacterVisual:
                 for label in sprite["labels"]
             }
             self.canvas_width = 800
-            self.anchor_x = 416
-            self.anchor_y = 219
+            self.anchor_x, self.anchor_y = self.NATIVE_FRAME_ANCHOR
             self.use_cache = True
             self.costume_index = 0
             self.weapon_index = 0
@@ -761,8 +763,7 @@ class OriginalCharacterVisual:
         if anchor_box.width == 0 or anchor_box.height == 0:
             return
         self.canvas_width = stand_frame.get_width()
-        self.anchor_x = anchor_box.centerx
-        self.anchor_y = anchor_box.bottom
+        self.anchor_x, self.anchor_y = self.NATIVE_FRAME_ANCHOR
         self.frames = self._load_cropped_frames(self.SPRITE_DIR, sprite["frame_count"])
         self._load_default_armor()
         self._load_s4_costume()
@@ -1078,6 +1079,11 @@ class OriginalCharacterVisual:
         """Return (world_x_offset, shadow_base_width) matching the current frame's body/feet stance."""
         if not self.available or not self.anchor_x or not self.anchor_y:
             return (0.0, 44)
+        if self.use_cache and self._cache_manifest:
+            metrics = self._cache_manifest.get("shadow_metrics", {}).get(str(self.frame))
+            if metrics is not None:
+                left_off, base_w = metrics
+                return (-left_off if facing > 0 else left_off, base_w)
         key = (str(self.SPRITE_DIR), int(self.frame))
         if key not in self._SHADOW_METRICS_CACHE:
             metrics: tuple[float, int] | None = None

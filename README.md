@@ -23,7 +23,7 @@
 - `prototypes/legacy_core/`：早期独立战斗原型，和当前 `main.py` 分开保存。
 - 根目录的存档文件与 `output/` 中的个人文档属于用户数据，不参与源码归类。
 
-原版还会用 `Head` 子图层和 `headFrame` 固定当前发型。`python_assets/player0_head_timeline.json` 已提取出头部子图层的逐帧变换；`tools/build_player_fixed_frames.py` 将固定发型合成进 413 帧角色图。为避免头发替换后颈部出现透明缝隙，旧头部清理遮罩保持原位，只将新头部向下微调 2 个源像素，让头颈有轻微重叠。运行 `python tools/build_player_fixed_frames.py --force` 可重建角色帧。S4 时装启用原版 `noHead` 的对应行为：先从基础人物帧中移除独立头部，再叠加 S4，避免原生头发从头盔边缘露出。运行 `python tools/build_player_headless_frames.py --force` 可重建 S4 专用无头帧。X0 默认白甲逐帧图位于 `python_assets/player_default_armor_frames/`，S4 时装位于 `python_assets/player_s4_costume_frames/`；对应注册点和动作标签记录在各自的时间轴 JSON 文件中，按 `C` 可切换。
+原版 `Head` 是矢量子图层，`Player.headFrame` 默认为 1。`tools/build_player_fixed_frames.py` 在临时 SWF 中固定该帧，并用 FFDec 按原始图层变换和画布直接渲染全部 413 帧；保留抗锯齿、遮挡及注册点，不再缩放头部 PNG 或人为调整头颈位置。运行 `python tools/build_player_fixed_frames.py --force` 可重建角色帧，需要 FFDec 和 Java JDK。S4 按原版 `noHead` 隐藏头部子图层，保留被头部遮挡的身体，再叠加时装；运行 `python tools/build_player_headless_frames.py --force` 可重建对应素材。两个工具都只修改临时副本，原 SWF 保持不变。X0 默认白甲逐帧图位于 `python_assets/player_default_armor_frames/`，S4 时装位于 `python_assets/player_s4_costume_frames/`；对应注册点和动作标签记录在各自的时间轴 JSON 文件中，按 `C` 可切换。
 
 ## 启动
 
@@ -33,6 +33,8 @@
 python -m pip install pygame-ce
 python main.py
 ```
+
+默认使用原版 940×580 窗口和 1:1 素材绘制。`F9` 恢复原生尺寸，`F10` 按系统 DPI 放大，`F12` 使用 2 倍窗口，`F11` 切换全屏。移动按原版 27Hz 逻辑更新，位置在 60Hz 绘制时插值，避免走跑和镜头逐帧跳动。
 
 单独预览人物（白色背景、无敌人和地图）：
 
@@ -58,8 +60,8 @@ python -m unittest discover -s tests -v
   - `Esc`：关闭当前弹窗或返回上级菜单
 - **城镇与关卡战斗**：
   - `A/D` 或方向键：左右移动
-  - 相邻两次按下同一个 `A/D` 或方向键，间隔小于 300 毫秒，并按住第二次：原版冲刺（跑速为走速的 1.5 倍，松开方向停止）
-  - 冲刺中按 `J/Z`：原版“跑攻”特殊普攻（更长攻击距离）
+  - 相邻两次按下同一个 `A/D` 或方向键，间隔小于 300 毫秒，并按住第二次：原版冲刺（跑速为走速的 1.5 倍，松开方向停止，本身没有冷却）
+  - 冲刺中按 `J/Z`：原版“跑攻”特殊普攻（更长攻击距离，冷却为 27 个逻辑帧，即 1 秒）
   - `K`：跳跃；在城镇技能导师处学习二段跳后，空中再次按 `K` 可跳第二次，落地恢复次数
   - `J` 或 `Z`：近战攻击
   - `W` 或 `↑` + `J/Z`：上挑；`S` 或 `↓` + `J/Z`：下斩
@@ -86,7 +88,8 @@ python -m unittest discover -s tests -v
 
 - 2 套时装（默认白甲、S4 时装）× 5 把武器（金剑9、金剑11、蓝剑1、蓝剑4、玫瑰剑）共 10 组独立组合。
 - 每组包含 413 帧预合成透明 PNG 和注册点包围盒偏移清单（`manifest.json`），并在内存中常驻预翻转的左右朝向 Surface。
-- 运行时角色绘制降为单次 Blit，武器与时装切换实现 0 毫秒无缝切换。
+- 阴影位置与宽度也逐帧预计算；原生及放大窗口共用合成缓存，避免首次播放动作时重复读取身体、装备与武器图片。
+- 运行时角色绘制降为单次 Blit，武器与时装切换保留当前动作帧，已解码的组合复用内存缓存。
 - 运行 `python tools/build_character_cache.py --force` 可随时重建整套预渲染缓存。
 
 ## 武器位置与帧图

@@ -158,6 +158,79 @@ class WeaponVisualLoadingTests(unittest.TestCase):
                             self.assertEqual(pygame.image.tobytes(native, "RGBA"),
                                              pygame.image.tobytes(layers, "RGBA"))
 
+    def test_scaled_composite_decodes_one_png_without_loading_source_layers(self):
+        for scale in (1.5, 2.0):
+            with self.subTest(scale=scale):
+                visual = OriginalCharacterVisual(load_cache=True)
+                self.assertTrue(visual.use_cache)
+                visual.play("攻击1", loop=False, force=True)
+                pose = (visual.action, visual.frame, visual.one_shot)
+                with (
+                    patch("pygame.image.load", wraps=pygame.image.load) as load_image,
+                    patch.object(visual, "_ensure_original_layers",
+                                 side_effect=AssertionError("Scaled cache loaded source layers")),
+                ):
+                    self.assertTrue(visual.draw(self.canvas, 300, 350, 1, render_scale=scale))
+                    self.assertEqual(load_image.call_count, 1)
+                    self.assertEqual(Path(load_image.call_args.args[0]).parent.parent,
+                                     visual.CHARACTER_CACHE_DIR)
+                    load_image.reset_mock()
+                    self.assertTrue(visual.draw(self.canvas, 300, 350, -1, render_scale=scale))
+                    self.assertTrue(visual.draw(self.canvas, 300, 350, 1, render_scale=scale))
+                    load_image.assert_not_called()
+                self.assertEqual((visual.action, visual.frame, visual.one_shot), pose)
+                self.assertFalse(visual._original_layers_loaded)
+
+    def test_native_composite_is_blitted_without_resampling(self):
+        visual = OriginalCharacterVisual(load_cache=True)
+        self.assertTrue(visual.use_cache)
+        with (
+            patch("main.scale_surface_cached", side_effect=AssertionError("Native frame was resampled")),
+            patch("pygame.transform.smoothscale", side_effect=AssertionError("Native frame was smoothed")),
+            patch("pygame.transform.scale", side_effect=AssertionError("Native frame was scaled")),
+            patch.object(visual, "_ensure_original_layers",
+                         side_effect=AssertionError("Native cache loaded source layers")),
+        ):
+            self.assertTrue(visual.draw(self.canvas, 300, 350, 1))
+        expected = pygame.Surface(self.canvas.get_size(), pygame.SRCALPHA)
+        image, offset_x, offset_y = visual._active_combo_frames[visual.frame - 1][1]
+        expected.blit(image, (round(300 + offset_x), round(350 + offset_y)))
+        self.assertEqual(pygame.image.tobytes(self.canvas, "RGBA"),
+                         pygame.image.tobytes(expected, "RGBA"))
+
+    def test_offline_shadow_metrics_match_source_without_loading_pngs(self):
+        cached = OriginalCharacterVisual(load_cache=True)
+        self.assertTrue(cached.use_cache, "Rebuild the versioned character cache")
+        manifest_metrics = cached._cache_manifest.get("shadow_metrics", {})
+        self.assertEqual(set(manifest_metrics),
+                         {str(frame) for frame in range(1, cached.FRAME_COUNT + 1)})
+        source = self.visual
+        frames = {25, 27, 32, 50, 59, 413}
+        for action in ("技能1", "技能2", "技能3", "技能4"):
+            start, end = source.actions[action]
+            frames.update((start, (start + end) // 2, end))
+        expected = {}
+        with patch.object(OriginalCharacterVisual, "_SHADOW_METRICS_CACHE", {}):
+            for frame in sorted(frames):
+                source.frame = frame
+                expected[frame] = source.shadow_metrics(-1)
+
+        # Clear even the in-memory source result: the manifest alone must
+        # satisfy every query, including the first pose and opposite facing.
+        with (
+            patch.object(OriginalCharacterVisual, "_SHADOW_METRICS_CACHE", {}),
+            patch("pygame.image.load", side_effect=AssertionError("Shadow decoded a source PNG")),
+        ):
+            for frame in sorted(frames):
+                with self.subTest(frame=frame):
+                    cached.frame = frame
+                    left_offset, width = cached.shadow_metrics(-1)
+                    right_offset, right_width = cached.shadow_metrics(1)
+                    self.assertAlmostEqual(left_offset, expected[frame][0])
+                    self.assertEqual(width, expected[frame][1])
+                    self.assertAlmostEqual(right_offset, -left_offset)
+                    self.assertEqual(right_width, width)
+
     def _enable_composite_cache(self, visual, directory=None):
         visual._cache_manifest = json.loads(
             visual.CHARACTER_CACHE_MANIFEST.read_text(encoding="utf-8")
@@ -191,28 +264,30 @@ class WeaponVisualLoadingTests(unittest.TestCase):
         target = RecordingCanvas(self.canvas)
         with patch("pygame.image.load", side_effect=missing_weapon):
             self.assertTrue(visual.draw(target, 300, 350, 1, render_scale=1.5))
-        # Body and armor decoded before the weapon failure, but neither may
-        # be blitted underneath the complete fallback image.
+        # A valid composite remains one blit even when source weapon assets
+        # are unavailable; no partial body may be drawn underneath it.
         self.assertEqual(len(target.calls), 1)
         self.assertGreater(self.canvas.get_bounding_rect().width, 0)
         self.assertEqual((visual.action, visual.frame, visual.armor_action, visual.armor_frame), pose)
 
     def test_missing_or_corrupt_composite_falls_back_to_source(self):
-        for corrupt in (False, True):
-            with self.subTest(corrupt=corrupt), tempfile.TemporaryDirectory() as directory:
+        for corrupt, scale in ((corrupt, scale) for corrupt in (False, True)
+                               for scale in (1.0, 1.5, 2.0)):
+            with self.subTest(corrupt=corrupt, scale=scale), tempfile.TemporaryDirectory() as directory:
                 visual = OriginalCharacterVisual(load_cache=False)
                 self._enable_composite_cache(visual, directory)
                 if corrupt:
                     bad_frame = Path(directory, "default_gold11", "25.png")
                     bad_frame.parent.mkdir()
                     bad_frame.write_bytes(b"not a PNG")
-                canvas = pygame.Surface((420, 320), pygame.SRCALPHA)
-                self.assertTrue(visual.draw(canvas, 210, 220, 1))
-                # A failed native cache must produce exactly the valid source
+                size = (round(420 * scale), round(320 * scale))
+                canvas = pygame.Surface(size, pygame.SRCALPHA)
+                self.assertTrue(visual.draw(canvas, 210, 220, 1, render_scale=scale))
+                # A failed cache must produce exactly the valid source
                 # composite rather than an invisible pose or an exception.
-                expected = pygame.Surface((420, 320), pygame.SRCALPHA)
+                expected = pygame.Surface(size, pygame.SRCALPHA)
                 visual.use_cache = False
-                self.assertTrue(visual.draw(expected, 210, 220, 1))
+                self.assertTrue(visual.draw(expected, 210, 220, 1, render_scale=scale))
                 self.assertEqual(pygame.image.tobytes(canvas, "RGBA"),
                                  pygame.image.tobytes(expected, "RGBA"))
                 self.assertGreater(canvas.get_bounding_rect().width, 0)

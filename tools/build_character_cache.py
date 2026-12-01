@@ -40,6 +40,48 @@ COMBOS = [
 SKILL_ACTIONS = ("技能1", "技能2", "技能3", "技能4")
 
 
+def cache_is_complete(manifest: dict) -> bool:
+    """A partial rebuild may only preserve a complete, current cache."""
+    count = OriginalCharacterVisual.FRAME_COUNT
+    if (manifest.get("cache_version") != CACHE_VERSION
+            or manifest.get("frame_count") != count):
+        return False
+    shadows = manifest.get("shadow_metrics", {})
+    combinations = manifest.get("combinations", {})
+    if not isinstance(shadows, dict) or not isinstance(combinations, dict):
+        return False
+    for frame in range(1, count + 1):
+        metrics = shadows.get(str(frame))
+        if (not isinstance(metrics, (list, tuple)) or len(metrics) != 2
+                or not all(isinstance(value, (int, float)) for value in metrics)
+                or metrics[1] <= 0):
+            return False
+    required_visible = {frame for frame in (1, 25, 55, count, *original_skill_effect_frames())
+                        if 1 <= frame <= count}
+    for costume, _, weapon, _ in COMBOS:
+        combo = f"{costume}_{weapon}"
+        frames = combinations.get(combo, {})
+        if not isinstance(frames, dict):
+            return False
+        for frame in range(1, count + 1):
+            metadata = frames.get(str(frame), {})
+            if not isinstance(metadata, dict):
+                return False
+            size = metadata.get("size")
+            offset = metadata.get("offset")
+            if (not isinstance(size, (list, tuple)) or len(size) != 2
+                    or not all(isinstance(value, int) and value >= 0 for value in size)
+                    or bool(size[0]) != bool(size[1])
+                    or not isinstance(offset, (list, tuple)) or len(offset) != 2
+                    or not all(isinstance(value, (int, float)) for value in offset)):
+                return False
+            if frame in required_visible and not size[0]:
+                return False
+            if size[0] and not (CACHE_DIR / combo / f"{frame}.png").is_file():
+                return False
+    return True
+
+
 class FrameLayers:
     """Record the normal draw calls without clipping them to a viewport."""
 
@@ -94,38 +136,30 @@ def build_cache(
     frame_numbers: set[int] | None = None,
     combination_names: set[str] | None = None,
 ) -> None:
+    partial_build = frame_numbers is not None or combination_names is not None
+    existing_manifest = None
+    if MANIFEST_FILE.is_file():
+        try:
+            with MANIFEST_FILE.open("r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                existing_manifest = loaded
+        except (OSError, ValueError):
+            existing_manifest = None
+    complete = existing_manifest is not None and cache_is_complete(existing_manifest)
+    if partial_build and not complete:
+        raise RuntimeError(
+            f"Partial cache rebuild requires a complete version {CACHE_VERSION} cache. "
+            "Run python tools/build_character_cache.py --force without "
+            "--frame or --combination to rebuild the full cache first."
+        )
+    if complete and not force and not partial_build:
+        print("Character cache is already complete. Use --force to rebuild.")
+        return
+
     pygame.init()
     pygame.display.set_mode((1, 1))
     skill_effect_frames = original_skill_effect_frames()
-    required_sample_frames = (1, 25, 55, *skill_effect_frames, 413)
-
-    partial_build = frame_numbers is not None or combination_names is not None
-    if not force and not partial_build and MANIFEST_FILE.is_file():
-        try:
-            with MANIFEST_FILE.open("r", encoding="utf-8") as f:
-                data = json.load(f)
-            if (data.get("cache_version") == CACHE_VERSION
-                    and data.get("frame_count") == OriginalCharacterVisual.FRAME_COUNT):
-                all_exist = True
-                for c_name, _, w_name, _ in COMBOS:
-                    combo_dir = CACHE_DIR / f"{c_name}_{w_name}"
-                    if not combo_dir.is_dir():
-                        all_exist = False
-                        break
-                    combo_manifest = data.get("combinations", {}).get(
-                        f"{c_name}_{w_name}", {}
-                    )
-                    for frame in required_sample_frames:
-                        metadata = combo_manifest.get(str(frame), {})
-                        size = metadata.get("size", (0, 0))
-                        if not (combo_dir / f"{frame}.png").is_file() or not size[0]:
-                            all_exist = False
-                            break
-                if all_exist:
-                    print("Character cache is already complete. Use --force to rebuild.")
-                    return
-        except Exception:
-            pass
 
     print("Initializing OriginalCharacterVisual source layers...")
     visual = OriginalCharacterVisual(load_cache=False)
@@ -134,9 +168,8 @@ def build_cache(
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    if partial_build and MANIFEST_FILE.is_file():
-        with MANIFEST_FILE.open("r", encoding="utf-8") as f:
-            manifest = json.load(f)
+    if partial_build:
+        manifest = existing_manifest
     else:
         manifest = {
             "cache_version": CACHE_VERSION,
@@ -144,6 +177,14 @@ def build_cache(
             "combinations": {},
         }
     manifest["cache_version"] = CACHE_VERSION
+    # Derive this once offline. Reading and scanning a full body PNG merely
+    # to place its shadow causes a second disk decode on each new runtime pose.
+    shadow_metrics = dict(manifest.get("shadow_metrics", {}))
+    for frame_num in range(1, visual.FRAME_COUNT + 1):
+        if frame_numbers is None or frame_num in frame_numbers:
+            visual.frame = frame_num
+            shadow_metrics[str(frame_num)] = list(visual.shadow_metrics(-1))
+    manifest["shadow_metrics"] = shadow_metrics
 
     start_total = time.time()
 
