@@ -83,6 +83,27 @@ def surface_y(segments, x: float) -> float:
     return min(candidates)
 
 
+def ground_platform(path: str, translation) -> dict:
+    """Preserve hidden ground outside the 1600-pixel visible map.
+
+    GameData.Where spawns at camera - 200 and camera + 1140. Map7's
+    original ground extends beyond both ends to support those enemies;
+    clipping this collision shape to the rendered canvas makes them fall.
+    Samples start at an integer world x so the runtime's O(1) sampler can
+    index them directly, with the solid rect ending at the last sample.
+    """
+    segments = list(path_segments(path))
+    tx, ty = translation
+    x_values = [point[0] + tx for segment in segments for point in segment]
+    left, right = math.ceil(min(x_values)), math.floor(max(x_values))
+    points = [[x, round(surface_y(segments, x - tx) + ty, 5)]
+              for x in range(left, right + 1)]
+    top = math.floor(min(point[1] for point in points))
+    bottom = math.ceil(max(point[1] + ty for segment in segments for point in segment))
+    return {"rect": [left, top, right - left, bottom - top], "is_one_way": False,
+            "slope_points": points}
+
+
 def build_assets(source: Path = SOURCE, output: Path = OUTPUT):
     sprites, _, symbols, _ = parse_swf_dictionary(source)
     if not all(f"Map_7_{sub}" in symbols for sub in range(1, 6)):
@@ -139,12 +160,9 @@ def build_assets(source: Path = SOURCE, output: Path = OUTPUT):
             if len(paths) != 2:
                 raise ValueError(f"Unexpected source collision paths in {info['symbol']}")
             path = paths[1]
-            segments = list(path_segments(path))
-            tx, ty = info["source_ground_translation"]
-            points = [[x, round(surface_y(segments, x - tx) + ty, 5)] for x in range(1601)]
-            top = math.floor(min(point[1] for point in points))
-            info["platforms"] = [{"rect": [0, top, 1600, 600 - top], "is_one_way": False,
-                                  "slope_points": points}]
+            platform = ground_platform(path, info["source_ground_translation"])
+            points = platform["slope_points"]
+            info["platforms"] = [platform]
             info["source_ground_path"] = path
             # Keep a complete background for consumers without parallax support.
             with Image.open(output / f"map_7_{sub}_parallax.png") as back, Image.open(output / f"map_7_{sub}_scenery.png") as scene:

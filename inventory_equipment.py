@@ -8,6 +8,7 @@ models/container/EquipSlot.as. This module has no rendering dependencies.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections import ChainMap
 import json
 from pathlib import Path
 from types import MappingProxyType
@@ -96,6 +97,31 @@ def load_equipment_definitions(path: str | Path = EQUIPMENT_METADATA_PATH) -> Ma
 # The metadata records explicitly document the prototype migration choice:
 # gold9/rose retain their appearances over starter sword 11110's attributes.
 EQUIPMENT_DEFS = load_equipment_definitions()
+_runtime_equipment_definitions: dict[str, EquipmentDef] = {}
+ALL_EQUIPMENT_DEFS = MappingProxyType(ChainMap(_runtime_equipment_definitions, EQUIPMENT_DEFS))
+
+
+def register_equipment_definition(item_id: str, record: Mapping) -> EquipmentDef:
+    """Register one source drop instance without sharing its rolled attributes."""
+    position = int(record["source_position"])
+    stats = record.get("rolled_stats", record.get("fixed_stats", {}))
+    definition = EquipmentDef(
+        item_id=item_id, slot=SOURCE_POSITION_SLOTS[position],
+        source_id=int(record["source_id"]),
+        required_level=int(record["required_level"]), source_position=position,
+        source_frame=int(record["frame"]),
+        **{name: int(stats.get(name, 0)) for name in STAT_NAMES},
+        name=record["name"], quality=int(record["quality"]),
+        class_name=record.get("class_name", ""),
+        description=record.get("description", ""),
+    )
+    _runtime_equipment_definitions[item_id] = definition
+    return definition
+
+
+def forget_equipment_definition(item_id: str) -> None:
+    """Release a session instance when its inventory is reset."""
+    _runtime_equipment_definitions.pop(item_id, None)
 
 
 @dataclass(frozen=True)
@@ -117,7 +143,7 @@ class EquipmentInventory:
         equipped_slots: Mapping[str, str | None] | None = None,
         *,
         active_weapon_slot: int = 2,
-        definitions: Mapping[str, EquipmentDef] = EQUIPMENT_DEFS,
+        definitions: Mapping[str, EquipmentDef] = ALL_EQUIPMENT_DEFS,
     ) -> None:
         self.definitions = definitions
         if bag_slots is None and equipped_slots is None:

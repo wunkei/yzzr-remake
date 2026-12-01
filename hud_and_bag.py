@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import math
+import copy
+import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -19,11 +21,13 @@ from hidpi import (
 )
 from ui_hitbox import ContentHitbox
 from inventory_equipment import (
-    EQUIPMENT_DEFS,
+    ALL_EQUIPMENT_DEFS as EQUIPMENT_DEFS,
     EQUIPMENT_SLOT_LABELS,
     EQUIPMENT_SLOT_NAMES,
     EquipmentInventory,
     EquipmentResult,
+    register_equipment_definition,
+    forget_equipment_definition,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -81,6 +85,9 @@ class ItemDef:
     cooldown: float = 0.0
     cd_group: str = ""
     atk_bonus: int = 0
+    source_frame: int | None = None
+    stack_limit: int = 99
+    extra_stats: tuple[tuple[str, int], ...] = ()
 
 
 ITEM_CATALOG: dict[str, ItemDef] = {
@@ -464,8 +471,14 @@ class InventoryState:
         self.cooldowns: dict[str, float] = {}
         self.active_hot_effects: list[dict[str, float]] = []
         self.kill_count: int = 0
+        # Keep full source rolls, including affixes/skills not yet consumed by
+        # the combat adapter. Only collected items enter the runtime catalog.
+        self.loot_records: dict[str, dict] = {}
 
     def reset(self) -> None:
+        for item_id in self.loot_records:
+            ITEM_CATALOG.pop(item_id, None)
+            forget_equipment_definition(item_id)
         self.__init__()
 
     def sync_from_lobby(self, lobby: Any) -> None:
@@ -493,6 +506,60 @@ class InventoryState:
         if item_id in EQUIPMENT_DEFS:
             return self.equipment.count(item_id)
         return max(0, int(self.extra_counts.get(item_id, 0)))
+
+    def register_loot(self, payload: dict) -> str:
+        """Create a catalog entry for a concrete drop, retaining its own roll."""
+        record = copy.deepcopy(payload)
+        item_id = str(record.get("item_id") or f"loot_{uuid.uuid4().hex}")
+        record["item_id"] = item_id
+        category = "equip" if record["category"] == "equipment" else record["category"]
+        definition = register_equipment_definition(item_id, record) if category == "equip" else None
+        # Reuse an appearance only when its actual source class matches.
+        visual_item = next((ITEM_CATALOG[iid] for iid, value in EQUIPMENT_DEFS.items()
+                            if iid in ITEM_CATALOG and value.class_name == record.get("class_name")
+                            and ITEM_CATALOG[iid].weapon_index is not None), None) if definition else None
+        supported = {"hp", "mp", "attack", "defense", "magic_resist", "magic_attack"}
+        from world_loot import load_loot_bag_icon
+        icon_name = f"loot_frame_{int(record['frame'])}.png"
+        icon = load_loot_bag_icon(int(record["frame"]))
+        if icon is not None:
+            ASSETS.item_icons[icon_name] = icon
+        ITEM_CATALOG[item_id] = ItemDef(
+            item_id=item_id, name=record["name"], category=category, icon_name=icon_name,
+            description=record.get("description", ""), quality=int(record.get("quality", 1)),
+            slot=definition.slot if definition else "",
+            weapon_index=visual_item.weapon_index if visual_item else None,
+            atk_bonus=definition.attack if definition else 0,
+            source_frame=int(record["frame"]), stack_limit=max(1, int(record.get("stack_limit", 1))),
+            extra_stats=tuple((key, value) for key, value in record.get("rolled_stats", {}).items()
+                              if key not in supported and value),
+        )
+        self.loot_records[item_id] = record
+        return item_id
+
+    def add_loot(self, payload: dict) -> int:
+        """Bag.as pickup: one gear per cell, source piles for gems/materials."""
+        category = "equip" if payload["category"] == "equipment" else payload["category"]
+        if category == "equip":
+            if None not in self.equipment.bag_slots:
+                return 0
+            return self.add_item(self.register_loot(payload), 1)
+        tab = CATEGORY_BY_TAB.index(category)
+        # obj.as checks for a free category cell before calling addGemBag /
+        # addOtherobjBag, even when an existing pile still has room.
+        if len(self.items_for_tab(tab)) >= 24:
+            return 0
+        for item_id, record in self.loot_records.items():
+            if (record["category"] == payload["category"]
+                    and record["source_id"] == payload["source_id"]
+                    and payload.get("stackable", False)
+                    and record.get("rolled_stats", {}) == payload.get("rolled_stats", {})
+                    and self.get_count(item_id) < ITEM_CATALOG[item_id].stack_limit):
+                self.extra_counts[item_id] = self.get_count(item_id) + 1
+                return 1
+        item_id = self.register_loot(payload)
+        self.extra_counts[item_id] = self.get_count(item_id) + 1
+        return 1
 
     def add_item(self, item_id: str, amount: int = 1) -> int:
         """Return the number accepted so full equipment bags never lose a drop silently."""
@@ -651,7 +718,7 @@ class InventoryState:
             # quick bar so the player can replace it deliberately.
             return [
                 iid
-                for iid in ("hp_small", "mp_small", "hp_large", "mp_large")
+                for iid, item in ITEM_CATALOG.items() if item.category == "consumable"
                 if self.get_count(iid) > 0 or iid in self.quick_slots
             ]
         return [
@@ -1855,6 +1922,8 @@ class InventoryBagModal:
             lines.extend(f"{label} +{getattr(definition, key)}" for key, label in names.items() if getattr(definition, key))
             if definition.cosmetic:
                 lines.append("幻化只改变外观，属性继承底装")
+            names = {"crit": "暴击", "dodge": "闪避", "move_speed": "移动", "stagger": "硬直"}
+            lines.extend(f"{names.get(key, key)} +{value}" for key, value in item.extra_stats)
         else:
             lines.append(item.description)
         if hint:
@@ -1878,6 +1947,9 @@ class InventoryBagModal:
         s = max(0.5, float(ui_scale))
         item = ITEM_CATALOG[item_id]
         icon = ASSETS.item_icons.get(item.icon_name)
+        if item.source_frame is not None:
+            from world_loot import load_loot_bag_icon
+            icon = load_loot_bag_icon(item.source_frame)
         if icon is not None:
             target_w = round(icon.get_width() * s)
             target_h = round(icon.get_height() * s)
@@ -1887,7 +1959,7 @@ class InventoryBagModal:
                 scaled.set_alpha(105)
             # Shop_picNEW's cropped export starts at its registration point;
             # shrinking/centering it shifts the embedded frame inside its slot.
-            dest = rect.topleft if item.category == "equip" else scaled.get_rect(center=rect.center)
+            dest = rect.topleft if item.category == "equip" or item.source_frame is not None else scaled.get_rect(center=rect.center)
             surface.blit(scaled, dest)
         if badge and font is not None:
             badge_w = max(round(18 * s), font.size(badge)[0] + round(7 * s))

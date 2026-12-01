@@ -5,7 +5,7 @@ import unittest
 
 from PIL import Image
 
-from tools.build_volcano_assets import OUTPUT, ROOT, path_segments, surface_y
+from tools.build_volcano_assets import OUTPUT, ROOT, ground_platform, path_segments, surface_y
 
 
 class VolcanoMapAssetsTests(unittest.TestCase):
@@ -30,11 +30,19 @@ class VolcanoMapAssetsTests(unittest.TestCase):
             self.assertEqual(len(item["platforms"]), 1)
             platform = item["platforms"][0]
             self.assertFalse(platform["is_one_way"])
-            self.assertEqual(len(platform["slope_points"]), 1601)
+            points = platform["slope_points"]
+            first_x, last_x = points[0][0], points[-1][0]
+            self.assertLessEqual(first_x, -200)
+            self.assertGreaterEqual(last_x, 1800)
+            self.assertEqual(len(points), last_x - first_x + 1)
+            self.assertEqual([point[0] for point in points], list(range(first_x, last_x + 1)))
+            self.assertEqual(platform["rect"][0], first_x)
+            self.assertEqual(platform["rect"][2], last_x - first_x)
+            self.assertEqual(platform, ground_platform(item["source_ground_path"], [-400.0, -200.0]))
             segments = list(path_segments(item["source_ground_path"]))
-            for x in (0, 100, 400, 801, 1200, 1599, 1600):
+            for x in (first_x, -200, -1, 0, 100, 400, 801, 1200, 1599, 1600, 1800, last_x):
                 with self.subTest(sub=sub, x=x):
-                    self.assertAlmostEqual(platform["slope_points"][x][1],
+                    self.assertAlmostEqual(points[x - first_x][1],
                                            surface_y(segments, x + 400) - 200, places=4)
             self.assertTrue(all(490 < p[1] < 499 for p in platform["slope_points"]))
 

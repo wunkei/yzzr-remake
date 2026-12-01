@@ -5,6 +5,7 @@ import math
 import os
 import random
 import sys
+import uuid
 from pathlib import Path
 
 import pygame
@@ -20,6 +21,8 @@ from levels import (ALL_STAGES, STAGE_SUBMAP_DOORS, STAGE_SUBMAPS, STAGE_WAVE_CO
 from volcano_stage import VolcanoEncounter, sampled_ground_surface
 from volcano_projectiles import VolcanoProjectiles
 from volcano_hazards import VolcanoHazards
+from loot_rules import get_enemy_loot_profile, roll_enemy_loot
+from world_loot import WorldLoot
 from lobby import LobbyScene
 from hud_and_bag import InventoryBagModal, InventoryState, OriginalHUD, _safe_crisp_text
 from onboarding import (
@@ -2857,6 +2860,7 @@ class Game:
 
     def enter_lobby(self, slot=None):
         self._ensure_ui_systems()
+        self.world_loot.clear()
         self._set_bag_open(False)
         if slot is not None:
             self.current_slot = slot
@@ -2912,6 +2916,7 @@ class Game:
 
     def reset(self, level=1, full=False):
         self._ensure_ui_systems()
+        self.world_loot.clear()
         self._set_bag_open(False)
         self.current_level = level
         self.volcano_encounter = None
@@ -2996,6 +3001,8 @@ class Game:
             self.enemies.append(enemy)
 
     def spawn_wave(self):
+        if hasattr(self, "world_loot") and getattr(self, "current_level", 1) != 888:
+            self.world_loot.clear()
         self.wave += 1
         self.wave_banner_timer = 2.2
         if getattr(self, "current_level", 1) == 7:
@@ -3333,6 +3340,42 @@ class Game:
         elif key == pygame.K_c:
             self._toggle_equipped_fashion()
 
+    def _award_enemy_defeat(self, enemy):
+        """Enemy.as awards money/EXP once, then creates tangible source drops."""
+        if getattr(enemy, "reward_granted", False):
+            return
+        enemy.reward_granted = True
+        # Firebird's timed Dead path removes it without the HpXX kill rewards.
+        if not getattr(enemy, "reward_eligible", True):
+            return
+        self._ensure_ui_systems()
+        p = self.player
+        self.total_kills += 1
+        self.inventory.kill_count = self.total_kills
+        kind = getattr(enemy, "kind", 0)
+        p.score += 500 if kind == 2 else (200 if kind == 1 else 100)
+        difficulty = getattr(self, "current_difficulty", "普通")
+        tutorial = getattr(self, "current_level", 1) == 888
+        monster_id = getattr(enemy, "monster_id", 0)
+        profile = None if tutorial else get_enemy_loot_profile(monster_id, difficulty)
+        xp_gain = int(profile["experience"]) if profile else (50 if kind == 2 else (35 if kind == 1 else 25))
+        if profile:
+            self.inventory.gold += int(profile["money"])
+            self.inventory.sync_to_lobby(getattr(self, "lobby", None))
+            for payload in roll_enemy_loot(monster_id, difficulty):
+                payload = {**payload, "item_id": f"loot_{uuid.uuid4().hex}"}
+                self.world_loot.spawn(payload, enemy.rect.centerx + random.random() * 200 - 100,
+                                      enemy.rect.bottom - 100, self.get_world_width())
+        p.xp += xp_gain
+        p.mp = min(p.max_mp, p.mp + 5)
+        # The source rewards can cross several thresholds in a single kill.
+        while p.xp >= p.level * 100:
+            p.xp -= p.level * 100
+            p.level += 1
+            p.max_hp += 12
+            p.hp = min(p.max_hp, p.hp + 25)
+            self.inventory.apply_equipment(p)
+
     def update(self, dt):
         self._tick_hud_ui(dt)
         current_state = getattr(self, "game_state", "PLAYING")
@@ -3378,7 +3421,7 @@ class Game:
             self._update_volcano_encounter(dt)
         self.resolve_player_attack()
         for enemy in self.enemies:
-            enemy.update(dt, p, platforms=platforms)
+            enemy.update(dt, p, platforms=platforms, world_width=w_width)
         self.resolve_enemy_attacks()
         if getattr(self, "volcano_projectiles", None) is not None:
             self._record_volcano_hits(self.volcano_projectiles.update(dt, p, self.enemies, platforms))
@@ -3405,19 +3448,14 @@ class Game:
         defeated = [e for e in self.enemies if e.hp <= 0 and not getattr(e, "reward_granted", False)]
         if defeated:
             for enemy in defeated:
-                enemy.reward_granted = True
-                self.total_kills += 1
-                xp_gain = 50 if getattr(enemy, "kind", 0) == 2 else (35 if getattr(enemy, "kind", 0) == 1 else 25)
-                score_gain = 500 if getattr(enemy, "kind", 0) == 2 else (200 if getattr(enemy, "kind", 0) == 1 else 100)
-                p.score += score_gain
-                p.xp += xp_gain
-                p.mp = min(p.max_mp, p.mp + 5)
-                if p.xp >= p.level * 100:
-                    p.xp -= p.level * 100
-                    p.level += 1
-                    p.max_hp += 12
-                    p.hp = min(p.max_hp, p.hp + 25)
-                    self.inventory.apply_equipment(p)
+                self._award_enemy_defeat(enemy)
+        loot_events = self.world_loot.update(dt, p, self.inventory, platforms,
+                                             pickup_pressed=bool(keys[pygame.K_s] or keys[pygame.K_DOWN]))
+        for event in loot_events:
+            if event.kind == "bag_full":
+                self._show_hud_toast("背包已满")
+            elif event.kind == "picked_up":
+                self._show_hud_toast(f"拾取了 {event.name}")
         encounter = getattr(self, "volcano_encounter", None)
         volcano_cleared = encounter.is_cleared(self.enemies) if encounter is not None else False
         # Retain dying enemies until death crumble animation completes
@@ -4016,6 +4054,8 @@ class Game:
 
     def _ensure_ui_systems(self):
         """Lazily initialize HUD/Bag subsystems so Game.__new__ in tests works safely."""
+        if not hasattr(self, "world_loot"):
+            self.world_loot = WorldLoot()
         if not hasattr(self, "inventory"):
             self.inventory = InventoryState()
         if not hasattr(self, "hud"):
@@ -4544,6 +4584,8 @@ class Game:
                     self.hud.draw_enemy_hp(self.screen, enemy, camera, y + 2, f20, render_scale=s)
 
         self.draw_player(p, camera)
+        if hasattr(self, "world_loot"):
+            self.world_loot.draw(self.screen, camera, s)
         if getattr(self, "volcano_projectiles", None) is not None:
             self.volcano_projectiles.draw(self.screen, camera, s)
         if getattr(self, "volcano_hazards", None) is not None:

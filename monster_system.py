@@ -512,6 +512,7 @@ class MigratedEnemy:
         # State Machine: "站立", "移动", "攻击1", "被打", "死亡"
         self.state = "站立"
         self.is_dead = False
+        self.reward_eligible = True
         self.is_removed = False
         self.death_timer = 0.0
 
@@ -608,7 +609,8 @@ class MigratedEnemy:
             return float(self.attacks_data[self.current_attack_index].get("action_poise", 100))
         return float(self.base_poise)
 
-    def update(self, dt: float, player: Any, platforms: list[Platform] | None = None):
+    def update(self, dt: float, player: Any, platforms: list[Platform] | None = None,
+               *, world_width: float | None = None):
         """Advances AI, physics, attack windows, and animation."""
         if self.is_removed:
             return
@@ -616,6 +618,18 @@ class MigratedEnemy:
         if platforms is None:
             default_ground = getattr(self, "ground_y", GROUND_Y)
             platforms = [Platform(pygame.Rect(0, round(default_ground), 3000, 120), is_one_way=False)]
+
+        def _bounded_x(candidate_x: float) -> float:
+            if world_width is None:
+                return candidate_x
+            # Enemy.MoveRun clamps the source registration point (the feet's
+            # center), not the body rectangle. Keep the 200px spawn margin.
+            half_width = self.w / 2.0
+            return max(-200.0 - half_width,
+                       min(float(world_width) + 200.0 - half_width, candidate_x))
+
+        self.x = _bounded_x(self.x)
+        self.rect.x = round(self.x)
 
         def _get_landing_platform(foot_x, prev_bot, curr_bot, vy):
             if vy < 0:
@@ -651,7 +665,7 @@ class MigratedEnemy:
             if abs(move_x) <= 1e-9:
                 return
             old_x = self.x
-            candidate_x = old_x + move_x
+            candidate_x = _bounded_x(old_x + move_x)
             old_left = old_x
             old_right = old_x + self.w
             candidate_left = candidate_x
@@ -710,6 +724,10 @@ class MigratedEnemy:
             if previous_bird_time < 0.460 <= self.firebird_attack_time:
                 self.visible = self.state == "被打"
             if self.firebird_attack_time >= 1.500:
+                # EnemyHuoNiao's timeout sets life=0 directly. Unlike a
+                # player's fatal hit, this path never invokes drop/reward
+                # functions in Enemy.HpXX/HpXX2.
+                self.reward_eligible = False
                 self.hp = 0
                 self.is_dead = True
                 self.state = "死亡"
@@ -861,7 +879,7 @@ class MigratedEnemy:
                         self.visual.play("站立")
                 elif abs_dx > 46:
                     # Move toward player
-                    self.x += self.facing * self.speed * dt
+                    self.x = _bounded_x(self.x + self.facing * self.speed * dt)
                     for plat in ([] if self.is_flying else platforms):
                         foot_x = self.x + self.w / 2.0
                         plat_top = plat.surface_y(foot_x) if plat.covers_x(foot_x) else float(plat.rect.top)
