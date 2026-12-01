@@ -60,7 +60,13 @@ class ContentHitbox(pygame.Rect):
         if self.mask is None:
             return True
         if 0 <= rx < self.width and 0 <= ry < self.height:
-            return bool(self.mask.get_at((rx, ry)))
+            mw, mh = self.mask.get_size()
+            if (mw, mh) == (self.width, self.height):
+                return bool(self.mask.get_at((rx, ry)))
+            if mw > 0 and mh > 0:
+                mx = min(mw - 1, max(0, rx * mw // max(1, self.width)))
+                my = min(mh - 1, max(0, ry * mh // max(1, self.height)))
+                return bool(self.mask.get_at((mx, my)))
         return False
 
     @classmethod

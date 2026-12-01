@@ -13,6 +13,11 @@ from typing import Iterable
 
 from PIL import Image, ImageChops, ImageFilter
 
+try:
+    from .build_sel_map_assets import BitReader, parse_place
+except ImportError:  # Running this file directly from tools/.
+    from build_sel_map_assets import BitReader, parse_place
+
 ROOT = Path(__file__).resolve().parent.parent
 SWF_DATA = ROOT / "(SWF Data)"
 NEWBAG_SWF = ROOT / "yzzr_all_swf" / "newbag_v1840.swf"
@@ -415,6 +420,119 @@ def build_hud_assets() -> dict:
     return meta
 
 
+def build_bag_layout(swf: bytes) -> dict:
+    """Read NewBagShow's registrations and text fields from its first frame.
+
+    Coordinates belong to the original 940x580 stage. The panel bitmap has
+    its own (9, -11) fill translation; treating it as the coordinate origin
+    shifts every overlaid control away from the frames painted into it.
+    """
+    definitions = {
+        struct.unpack_from("<H", payload)[0]: (code, payload)
+        for code, payload in swf_tag_stream(swf)
+        if code in (37, 39)
+    }
+    placements = {}
+    for code, payload in iter_swf_tags(definitions[476][1][4:]):
+        if code in (26, 70):
+            entry = parse_place(code, payload)
+            if entry["name"]:
+                placements[entry["name"]] = entry
+        elif code == 1:
+            break
+
+    def origin(name: str) -> list[float]:
+        return list(placements[name]["mat"][-2:])
+
+    def text_field(name: str) -> dict:
+        payload = definitions[placements[name]["cid"]][1]
+        reader = BitReader(payload, 2)
+        bits = reader.read_ub(5)
+        left, right, top, bottom = [reader.read_sb(bits) / 20 for _ in range(4)]
+        reader.align()
+        offset = reader.byte_pos
+        flags1, flags2 = payload[offset:offset + 2]
+        offset += 2
+        if flags1 & 1:
+            offset += 2  # Font ID.
+        if flags2 & 128:
+            offset = payload.index(0, offset) + 1
+        height = 12.0
+        if flags1 & 1:
+            height = struct.unpack_from("<H", payload, offset)[0] / 20
+            offset += 2
+        color = [255, 255, 255, 255]
+        if flags1 & 4:
+            color = list(payload[offset:offset + 4])
+            offset += 4
+        if flags1 & 2:
+            offset += 2
+        alignment = payload[offset] if flags2 & 32 else 0
+        return {
+            "source_name": name,
+            "origin": origin(name),
+            "bounds": [left, top, round(right - left, 3), round(bottom - top, 3)],
+            "font_size": height,
+            "font_family": "SimSun",
+            "align": ("left", "right", "center", "justify")[alignment],
+            "color": color,
+            "inset": 2,
+        }
+
+    slot_names = ("helm", "armor", "weapon", "amulet", "ring", "weapon_secondary", "fashion", "wing")
+    field_names = {
+        "hp": "hpPoint", "atk": "attackPoint", "crit": "critPoint",
+        "mp": "mpPoint", "def": "defensePoint", "dodge": "duckPoint",
+        "mk": "mkPoint", "pm": "pmPoint", "exp_txt": "expPoint",
+        "gold": "gold1", "voucher": "djPoint", "kills": "kill_txt",
+        "name": "name_txt", "profession": "ZY_txt",
+    }
+    stat_fields = {key: text_field(name) for key, name in field_names.items()}
+    return {
+        "source": {
+            "swf": "yzzr_all_swf/newbag_v1840.swf",
+            "symbol": "NewBagShow", "sprite_id": 476,
+            "background_shape_id": 121, "background_bitmap_id": 120,
+            "runtime": "(SWF Data)/scripts/com/hotpoint/braveManIII/views/itemsPanel/ItemsPanel.as",
+            "slot_logic": "(SWF Data)/scripts/com/hotpoint/braveManIII/views/itemsPanel/AllBagHandle.as",
+        },
+        "stage_size": [940, 580],
+        "stage_origin": [0, 0],
+        "panel_size": [900, 600],
+        "background_origin": [9, -11],
+        "close_pos": origin("closePanel"),
+        "close_size": [66, 67],
+        "tabs": [
+            {"index": index, "name": name, "pos": origin(f"bg1_{index + 1}"), "size": [63, 28]}
+            for index, name in enumerate(("装备", "消耗", "宝石", "其他", "任务"))
+        ],
+        "grid_cols": 4, "grid_rows": 6,
+        "grid_origin": origin("s1_0"),
+        "grid_step": [77, 75],
+        "grid_positions": [origin(f"s1_{index}") for index in range(24)],
+        "slot_size": [60, 60],
+        "equip_slots": {name: origin(f"z1_{index}") for index, name in enumerate(slot_names)},
+        "equip_slot_indices": {name: index for index, name in enumerate(slot_names)},
+        "equip_frame_positions": {name: origin(f"k1_{index}") for index, name in enumerate(slot_names)},
+        "item_icon_origin": [0, 0],
+        "item_export_registration": [22, 26],
+        "character_box": [187, 200.4, 167.1, 166.45],
+        "preview_origin": origin("p_mc"),
+        "preview_bottom_center": [270.55, 366.85],
+        "preview_source": {
+            "sprite_id": 133,
+            "description": "p_mc uses four static profession portraits; live equipment preview is a Python extension.",
+        },
+        "exp_pos": origin("jyt"), "exp_size": [216, 13],
+        "exp_mask": {"offset": [-0.75, -1.75], "size": [248.35, 19.35], "scale_x": 0.877227783203125},
+        "level_digits_pos": [204.8, 119.95],
+        "level_digit_origins": [origin("shiwei"), origin("gewei")],
+        "level_digit_bounds": [-5.35, 0.5, 23.4, 31.25],
+        "stat_positions": {key: field["origin"] for key, field in stat_fields.items()},
+        "stat_fields": stat_fields,
+    }
+
+
 def build_bag_assets() -> dict:
     OUT_BAG.mkdir(parents=True, exist_ok=True)
     OUT_ITEMS.mkdir(parents=True, exist_ok=True)
@@ -511,51 +629,16 @@ def build_bag_assets() -> dict:
     if 231 in bitmaps:
         bitmaps[231].save(OUT_ITEMS / "gem_ruby.png")
 
-    bag_meta = {
-        "panel_size": [900, 600],
-        "close_pos": [828, 9],
-        "tabs": [
-            {"index": 0, "name": "装备", "pos": [504, 68], "size": [63, 28]},
-            {"index": 1, "name": "消耗", "pos": [564, 68], "size": [63, 28]},
-            {"index": 2, "name": "宝石", "pos": [624, 68], "size": [63, 28]},
-            {"index": 3, "name": "其他", "pos": [684, 68], "size": [63, 28]},
-            {"index": 4, "name": "任务", "pos": [743, 68], "size": [63, 28]},
-        ],
-        "grid_cols": 4,
-        "grid_rows": 6,
-        "grid_origin": [506, 104],
-        "grid_step": [77, 75],
-        "slot_size": [60, 60],
-        "equip_slots": {
-            "weapon": [54, 195],
-            "armor": [54, 271],
-            "helm": [54, 118],
-            "boots": [54, 349],
-            "fashion": [398, 194],
-            "wing": [398, 118],
-            "ring": [398, 272],
-            "amulet": [398, 349],
-        },
-        "character_box": [132, 130, 240, 265],
-        "exp_pos": [168, 521],
-        "exp_size": [238, 15],
-        "level_digits_pos": [206, 120],
-        "stat_positions": {
-            "hp": [162, 442],
-            "atk": [162, 466],
-            "crit": [162, 491],
-            "mp": [274, 442],
-            "def": [274, 466],
-            "dodge": [274, 491],
-            "mk": [380, 442],
-            "pm": [380, 466],
-            "exp_txt": [287, 528],
-            "gold": [141, 554],
-            "voucher": [253, 555],
-            "kills": [382, 555],
-        },
-    }
+    bag_meta = build_bag_layout(swf)
     (OUT_BAG / "manifest.json").write_text(json.dumps(bag_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    # Keep item IDs, attributes, and appearance icons in sync with the source
+    # equipment XML. Some stand-in Shop_picNEW frame numbers are unrelated
+    # items (notably the quest rose instead of the rose sword).
+    try:
+        from .build_bag_equipment_data import build_equipment_data
+    except ImportError:
+        from build_bag_equipment_data import build_equipment_data
+    build_equipment_data()
     return bag_meta
 
 

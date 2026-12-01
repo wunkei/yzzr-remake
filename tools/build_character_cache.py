@@ -23,6 +23,7 @@ from main import OriginalCharacterVisual
 
 CACHE_DIR = ROOT / "python_assets" / "character_cache"
 MANIFEST_FILE = CACHE_DIR / "manifest.json"
+CACHE_VERSION = OriginalCharacterVisual.CHARACTER_CACHE_VERSION
 
 COMBOS = [
     ("default", 0, "gold9", 0),
@@ -103,7 +104,8 @@ def build_cache(
         try:
             with MANIFEST_FILE.open("r", encoding="utf-8") as f:
                 data = json.load(f)
-            if data.get("frame_count") == OriginalCharacterVisual.FRAME_COUNT:
+            if (data.get("cache_version") == CACHE_VERSION
+                    and data.get("frame_count") == OriginalCharacterVisual.FRAME_COUNT):
                 all_exist = True
                 for c_name, _, w_name, _ in COMBOS:
                     combo_dir = CACHE_DIR / f"{c_name}_{w_name}"
@@ -137,9 +139,11 @@ def build_cache(
             manifest = json.load(f)
     else:
         manifest = {
+            "cache_version": CACHE_VERSION,
             "frame_count": visual.FRAME_COUNT,
             "combinations": {},
         }
+    manifest["cache_version"] = CACHE_VERSION
 
     start_total = time.time()
 

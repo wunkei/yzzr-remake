@@ -6,6 +6,7 @@
 from pathlib import Path
 from typing import Callable, Sequence
 import pygame
+from hidpi import get_scaled_cjk_font, scale_point, scale_rect, scale_surface_cached
 from ui_hitbox import ContentHitbox
 
 STAGE_SIZE = (940, 580)
@@ -97,21 +98,19 @@ PROLOGUE_LINES = [
 class OpeningCutscene:
     """Prologue cutscene matching KCplay in Strat.as."""
 
-    def __init__(self, on_finish: Callable[[], None] | None = None) -> None:
+    def __init__(self, on_finish: Callable[[], None] | None = None, *, render_scale: float = 1.0) -> None:
+        self.render_scale = 0.0
         self.canvas = pygame.Surface(STAGE_SIZE)
+        self.fonts: dict[int, pygame.font.Font] = {}
+        self.set_render_scale(render_scale)
         self.on_finish = on_finish
-        self.fonts = {
-            16: get_cjk_font(16),
-            20: get_cjk_font(20),
-            24: get_cjk_font(24),
-            28: get_cjk_font(28),
-        }
         self.bg: pygame.Surface | None = None
         bg_path = ONBOARDING_DIR / "intro_bg.png"
         if bg_path.is_file():
             try:
-                self.bg = pygame.image.load(str(bg_path)).convert()
-                self.bg = pygame.transform.smoothscale(self.bg, STAGE_SIZE)
+                self.bg = pygame.image.load(str(bg_path))
+                if pygame.display.get_surface() is not None:
+                    self.bg = self.bg.convert()
             except Exception:
                 self.bg = None
 
@@ -121,6 +120,15 @@ class OpeningCutscene:
         self.finished = False
         self.mouse_position: tuple[int, int] | None = None
         self.hitboxes: dict[str, pygame.Rect] = {}
+
+    def set_render_scale(self, scale: float) -> None:
+        scale = max(0.5, round(float(scale), 3))
+        if abs(scale - self.render_scale) < 0.005 and self.fonts:
+            return
+        self.render_scale = scale
+        phys_size = (max(1, round(STAGE_SIZE[0] * scale)), max(1, round(STAGE_SIZE[1] * scale)))
+        self.canvas = pygame.Surface(phys_size)
+        self.fonts = {sz: get_scaled_cjk_font(sz, scale) for sz in (16, 20, 24, 28)}
 
     def update(self, dt: float = 1.0 / 60.0) -> None:
         if self.finished:
@@ -138,16 +146,17 @@ class OpeningCutscene:
                 self.on_finish()
 
     def draw(self, mouse_position: tuple[int, int] | None = None) -> pygame.Surface:
+        s = self.render_scale
         self.mouse_position = mouse_position
         self.hitboxes.clear()
 
         if self.bg:
-            self.canvas.blit(self.bg, (0, 0))
+            self.canvas.blit(scale_surface_cached(self.bg, self.canvas.get_size()), (0, 0))
         else:
             self.canvas.fill((18, 12, 16))
 
         # Dark overlay for better subtitle readability
-        overlay = pygame.Surface(STAGE_SIZE, pygame.SRCALPHA)
+        overlay = pygame.Surface(self.canvas.get_size(), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 140))
         self.canvas.blit(overlay, (0, 0))
 
@@ -156,7 +165,7 @@ class OpeningCutscene:
             self.canvas,
             "勇 者 传 说 · 序 章",
             self.fonts[28],
-            (STAGE_SIZE[0] // 2, 45),
+            scale_point((STAGE_SIZE[0] // 2, 45), s),
             (255, 224, 150),
             centered=True,
             shadow=(20, 10, 5),
@@ -167,14 +176,13 @@ class OpeningCutscene:
         for i, line in enumerate(PROLOGUE_LINES):
             y = int(self.scroll_y + i * line_height)
             if 90 <= y <= STAGE_SIZE[1] - 60:
-                # Fade alpha near edges
                 color = (255, 235, 195) if line else (0, 0, 0)
                 if line:
                     _crisp_text(
                         self.canvas,
                         line,
                         self.fonts[20],
-                        (STAGE_SIZE[0] // 2, y),
+                        scale_point((STAGE_SIZE[0] // 2, y), s),
                         color,
                         centered=True,
                         shadow=(15, 8, 4),
@@ -186,13 +194,14 @@ class OpeningCutscene:
         hovered = mouse_position is not None and self.hitboxes["skip"].collidepoint(mouse_position)
         btn_bg = (86, 48, 28) if hovered else (52, 28, 22)
         btn_border = (255, 215, 120) if hovered else (180, 130, 70)
-        pygame.draw.rect(self.canvas, btn_bg, skip_rect, border_radius=6)
-        pygame.draw.rect(self.canvas, btn_border, skip_rect, 2, border_radius=6)
+        phys_skip = scale_rect(skip_rect, s)
+        pygame.draw.rect(self.canvas, btn_bg, phys_skip, border_radius=round(6 * s))
+        pygame.draw.rect(self.canvas, btn_border, phys_skip, max(2, round(2 * s)), border_radius=round(6 * s))
         _crisp_text(
             self.canvas,
             "跳过  [Esc]",
             self.fonts[16],
-            skip_rect.center,
+            phys_skip.center,
             (255, 230, 175),
             centered=True,
         )
@@ -202,7 +211,7 @@ class OpeningCutscene:
             self.canvas,
             "按 空格 / 回车 / Esc 或点击右上角跳过序章动画",
             self.fonts[16],
-            (STAGE_SIZE[0] // 2, STAGE_SIZE[1] - 30),
+            scale_point((STAGE_SIZE[0] // 2, STAGE_SIZE[1] - 30), s),
             (180, 170, 160),
             centered=True,
         )
@@ -239,20 +248,17 @@ class WeaponSelectionScreen:
         self,
         on_confirm: Callable[[tuple[int, int]], None] | None = None,
         on_back: Callable[[], None] | None = None,
+        *,
+        render_scale: float = 1.0,
     ) -> None:
+        self.render_scale = 0.0
         self.canvas = pygame.Surface(STAGE_SIZE)
+        self.fonts: dict[int, pygame.font.Font] = {}
+        self.set_render_scale(render_scale)
         self.on_confirm = on_confirm
         self.on_back = on_back
         self.hitboxes: dict[str, pygame.Rect] = {}
         self.mouse_position: tuple[int, int] | None = None
-
-        self.fonts = {
-            12: get_cjk_font(12),
-            14: get_cjk_font(14),
-            15: get_cjk_font(15),
-            16: get_cjk_font(16),
-            20: get_cjk_font(20),
-        }
 
         # Selection state: only Giant Sword (0) is playable in this build.
         self.selected_left: int | None = None
@@ -278,8 +284,6 @@ class WeaponSelectionScreen:
         if panel_path.is_file():
             try:
                 self.panel_img = pygame.image.load(str(panel_path)).convert_alpha()
-                if self.panel_img.get_size() != STAGE_SIZE:
-                    self.panel_img = pygame.transform.smoothscale(self.panel_img, STAGE_SIZE)
             except Exception:
                 self.panel_img = None
 
@@ -410,6 +414,15 @@ class WeaponSelectionScreen:
             "confirm_hittest.png", (146, 131), (702, 449), "confirm"
         )
 
+    def set_render_scale(self, scale: float) -> None:
+        scale = max(0.5, round(float(scale), 3))
+        if abs(scale - self.render_scale) < 0.005 and self.fonts:
+            return
+        self.render_scale = scale
+        phys_size = (max(1, round(STAGE_SIZE[0] * scale)), max(1, round(STAGE_SIZE[1] * scale)))
+        self.canvas = pygame.Surface(phys_size)
+        self.fonts = {sz: get_scaled_cjk_font(sz, scale) for sz in (12, 14, 15, 16, 20)}
+
     def show_toast(self, msg: str, duration: float = 2.5) -> None:
         self.toast_msg = msg
         self.toast_timer = duration
@@ -424,19 +437,27 @@ class WeaponSelectionScreen:
         outline_width: int = 2,
     ) -> None:
         """Draw hover/selection feedback along the actual hit mask silhouette."""
+        s = self.render_scale
+        phys_hb = scale_rect(hitbox, s)
+        lw = max(1, round(outline_width * s))
         if hitbox.mask is None:
-            pygame.draw.rect(self.canvas, (*color, outline_alpha), hitbox, outline_width)
+            pygame.draw.rect(self.canvas, (*color, outline_alpha), phys_hb, lw)
             return
         if fill_alpha:
             fill = hitbox.mask.to_surface(
                 setcolor=(*color, fill_alpha), unsetcolor=(0, 0, 0, 0)
             )
-            self.canvas.blit(fill, hitbox.topleft)
+            if fill.get_size() != phys_hb.size:
+                fill = pygame.transform.smoothscale(fill, phys_hb.size)
+            self.canvas.blit(fill, phys_hb.topleft)
         outline = hitbox.mask.outline()
         if len(outline) >= 2:
             pygame.draw.lines(
-                self.canvas, (*color, outline_alpha), True,
-                [(hitbox.left + x, hitbox.top + y) for x, y in outline], outline_width
+                self.canvas,
+                (*color, outline_alpha),
+                True,
+                [(round((hitbox.left + x) * s), round((hitbox.top + y) * s)) for x, y in outline],
+                lw,
             )
 
     def select_weapon(self, weapon_id: int) -> str | None:
@@ -506,6 +527,7 @@ class WeaponSelectionScreen:
                 self.reset_frame_idx = r_idx
 
     def draw(self, mouse_position: tuple[int, int] | None = None) -> pygame.Surface:
+        s = self.render_scale
         self.mouse_position = mouse_position
 
         # Tick animation/toast if update() was not called directly by the main loop
@@ -518,7 +540,7 @@ class WeaponSelectionScreen:
 
         # 1. Base panel (all weapons displayed naturally without any covers)
         if self.panel_img:
-            self.canvas.blit(self.panel_img, (0, 0))
+            self.canvas.blit(scale_surface_cached(self.panel_img, self.canvas.get_size()), (0, 0))
         else:
             self.canvas.fill((28, 18, 16))
 
@@ -529,23 +551,24 @@ class WeaponSelectionScreen:
             and self.hitboxes["weapon_0"].collidepoint(mouse_position)
         )
 
+        def _blit_sword(surf: pygame.Surface, *, fast_anim: bool = False) -> None:
+            target_sz = (max(1, round(surf.get_width() * s)), max(1, round(surf.get_height() * s)))
+            scaled = scale_surface_cached(surf, target_sz, sharpen=0.0 if fast_anim else 0.52)
+            self.canvas.blit(scaled, scale_point(self.SELECTED_SWORD_OFFSET, s))
+
         if self.anim_playing and self.anim_frames:
-            frame = self.anim_frames[self.anim_frame_idx]
-            self.canvas.blit(frame, self.SELECTED_SWORD_OFFSET)
+            _blit_sword(self.anim_frames[self.anim_frame_idx], fast_anim=True)
         elif self.reset_anim_playing and self.reset_anim_frames:
-            frame = self.reset_anim_frames[self.reset_frame_idx]
-            self.canvas.blit(frame, self.SELECTED_SWORD_OFFSET)
+            _blit_sword(self.reset_anim_frames[self.reset_frame_idx], fast_anim=True)
         elif is_sword_selected:
             if self.sword_active_img:
-                self.canvas.blit(self.sword_active_img, self.SELECTED_SWORD_OFFSET)
+                _blit_sword(self.sword_active_img)
             elif self.anim_frames:
-                self.canvas.blit(self.anim_frames[-1], self.SELECTED_SWORD_OFFSET)
-        elif hovered_sword:
-            if self.sword_hover_img:
-                self.canvas.blit(self.sword_hover_img, self.SELECTED_SWORD_OFFSET)
+                _blit_sword(self.anim_frames[-1])
+        elif hovered_sword and self.sword_hover_img:
+            _blit_sword(self.sword_hover_img)
 
         # 3. Visible button effective areas & interactive frames
-        # 3a. Weapon pedestals active areas
         weapon_meta = [
             ("weapon_0", "【巨剑】剑士已配置", (255, 220, 100), is_sword_selected),
             ("weapon_1", "【法杖】暂未开放", (160, 170, 190), False),
@@ -559,21 +582,20 @@ class WeaponSelectionScreen:
                 fill_alpha = 40 if is_sel else 25
                 border_alpha = 230 if is_sel else 180
                 self._draw_mask_effect(w_rect, col, fill_alpha=fill_alpha, outline_alpha=border_alpha)
-                # Small label badge at bottom of pedestal
                 badge_text = label + (" ★已选" if is_sel else "")
                 b_surf = self.fonts[14].render(badge_text, True, col)
                 bw, bh = b_surf.get_size()
-                b_rect = pygame.Rect(w_rect.centerx - bw // 2 - 8, w_rect.bottom - bh - 8, bw + 16, bh + 6)
-                pygame.draw.rect(self.canvas, (24, 18, 16, 230), b_rect, border_radius=4)
-                pygame.draw.rect(self.canvas, col, b_rect, 1, border_radius=4)
-                self.canvas.blit(b_surf, (b_rect.x + 8, b_rect.y + 3))
+                pad_x, pad_y = round(8 * s), round(3 * s)
+                cx_p, bot_p = round(w_rect.centerx * s), round(w_rect.bottom * s)
+                b_rect = pygame.Rect(cx_p - bw // 2 - pad_x, bot_p - bh - round(8 * s), bw + pad_x * 2, bh + pad_y * 2)
+                pygame.draw.rect(self.canvas, (24, 18, 16, 230), b_rect, border_radius=round(4 * s))
+                pygame.draw.rect(self.canvas, col, b_rect, max(1, round(s)), border_radius=round(4 * s))
+                self.canvas.blit(b_surf, (b_rect.x + pad_x, b_rect.y + pad_y))
             else:
-                # Keep the debug affordance on the actual silhouette, rather
-                # than drawing corner marks for the rectangular bounds.
                 self._draw_mask_effect(w_rect, (110, 80, 50), outline_alpha=100, outline_width=1)
 
         # 3b. Reset and Confirm wood sign buttons effective area display
-        for b_name, b_label, b_color in [
+        for b_name, _b_label, b_color in [
             ("reset", "重置选择", (255, 210, 110)),
             ("confirm", "确认启程", (255, 225, 120)),
         ]:
@@ -585,18 +607,18 @@ class WeaponSelectionScreen:
                 self._draw_mask_effect(raw_rect, (150, 110, 65), outline_alpha=180, outline_width=1)
 
         # 4. Top-left status panel
-        cover_rect = pygame.Rect(0, 0, 195, 62)
-        cover = pygame.Surface(cover_rect.size, pygame.SRCALPHA)
+        phys_cover = scale_rect((8, 6, 195, 62), s)
+        cover = pygame.Surface(phys_cover.size, pygame.SRCALPHA)
         cover.fill((16, 12, 14, 210))
-        pygame.draw.rect(cover, (120, 90, 60, 200), cover.get_rect(), 1, border_radius=6)
-        self.canvas.blit(cover, (8, 6))
+        pygame.draw.rect(cover, (120, 90, 60, 200), cover.get_rect(), max(1, round(s)), border_radius=round(6 * s))
+        self.canvas.blit(cover, phys_cover.topleft)
 
         if is_sword_selected:
             _crisp_text(
                 self.canvas,
                 "玩家1已选择：【巨剑】",
                 self.fonts[15],
-                (14, 12),
+                scale_point((14, 12), s),
                 (255, 225, 90),
                 shadow=(15, 10, 5),
             )
@@ -604,7 +626,7 @@ class WeaponSelectionScreen:
                 self.canvas,
                 "单人模式 · 双持巨剑出战",
                 self.fonts[14],
-                (14, 36),
+                scale_point((14, 36), s),
                 (225, 215, 195),
             )
         else:
@@ -612,7 +634,7 @@ class WeaponSelectionScreen:
                 self.canvas,
                 "玩家1正在选择武器…",
                 self.fonts[15],
-                (14, 12),
+                scale_point((14, 12), s),
                 (255, 220, 110),
                 shadow=(15, 10, 5),
             )
@@ -620,7 +642,7 @@ class WeaponSelectionScreen:
                 self.canvas,
                 "请点击巨剑 [1] 选择",
                 self.fonts[14],
-                (14, 36),
+                scale_point((14, 36), s),
                 (200, 190, 180),
             )
 
@@ -638,10 +660,9 @@ class WeaponSelectionScreen:
             border_color = (140, 110, 75)
             text_color = (220, 210, 190)
 
-        trect = pygame.Rect(0, 0, 480, 32)
-        trect.center = (STAGE_SIZE[0] // 2, 536)
-        pygame.draw.rect(self.canvas, (24, 16, 18), trect, border_radius=6)
-        pygame.draw.rect(self.canvas, border_color, trect, 2, border_radius=6)
+        trect = scale_rect((STAGE_SIZE[0] // 2 - 240, 536 - 16, 480, 32), s)
+        pygame.draw.rect(self.canvas, (24, 16, 18), trect, border_radius=round(6 * s))
+        pygame.draw.rect(self.canvas, border_color, trect, max(2, round(2 * s)), border_radius=round(6 * s))
         _crisp_text(
             self.canvas,
             msg,

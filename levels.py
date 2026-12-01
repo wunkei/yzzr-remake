@@ -11,11 +11,39 @@ class Stage(NamedTuple):
 
 
 _MAP_IMAGES = Path(__file__).resolve().parent / "Map0_v1910" / "images"
+_MAPS_DIR = Path(__file__).resolve().parent / "python_assets" / "maps"
 _ONBOARDING_DIR = Path(__file__).resolve().parent / "python_assets" / "onboarding"
 
 STAGES = {
-    1: Stage("落月之原", "BOSS眼镜蛇", _MAP_IMAGES / "232.png"),
-    2: Stage("落月之森", "Boss长脖怪", _MAP_IMAGES / "555.jpg"),
+    1: Stage(
+        "落月之原",
+        "BOSS眼镜蛇",
+        (_MAPS_DIR / "map_1_1.png") if (_MAPS_DIR / "map_1_1.png").is_file() else (_MAP_IMAGES / "232.png"),
+    ),
+    2: Stage(
+        "落月之森",
+        "Boss长脖怪",
+        (_MAPS_DIR / "map_2_1.png") if (_MAPS_DIR / "map_2_1.png").is_file() else (_MAP_IMAGES / "555.jpg"),
+    ),
+}
+
+STAGE_SUBMAPS: dict[int, dict[int, Path]] = {
+    1: {sub: _MAPS_DIR / f"map_1_{sub}.png" for sub in range(1, 6)},
+    2: {sub: _MAPS_DIR / f"map_2_{sub}.png" for sub in range(1, 6)},
+}
+
+# Exact door name ("继续" or "回村") and SWF registration coordinates (x, y) extracted from Map1_v2.swf & Map2_v2.swf
+STAGE_SUBMAP_DOORS: dict[tuple[int, int], tuple[str, tuple[float, float]]] = {
+    (1, 1): ("继续", (1499.5, 461.1)),
+    (1, 2): ("继续", (1420.5, 516.5)),
+    (1, 3): ("继续", (1487.5, 517.1)),
+    (1, 4): ("继续", (1459.5, 522.1)),
+    (1, 5): ("回村", (998.0, 515.1)),
+    (2, 1): ("继续", (1435.5, 520.1)),
+    (2, 2): ("继续", (1455.5, 524.1)),
+    (2, 3): ("继续", (1457.5, 523.1)),
+    (2, 4): ("继续", (1433.5, 521.1)),
+    (2, 5): ("回村", (991.5, 522.1)),
 }
 
 EXTENDED_STAGES = {

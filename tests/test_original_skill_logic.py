@@ -8,6 +8,7 @@ from PIL import Image
 from main import (
     ANIMATION_FPS,
     Enemy,
+    GROUND_Y,
     Game,
     OriginalCharacterVisual,
     Player,
@@ -16,7 +17,7 @@ from main import (
     original_run_power_steps,
     pygame,
 )
-from build_weapon_matte_cache import is_black_matte_frame
+from tools.build_weapon_matte_cache import is_black_matte_frame
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +36,7 @@ class FakeVisual:
         self.actions = {"技能2": (360, 399), "被打": (34, 46)}
         self.action = "站"
         self.frame = 1
-        self.boxes = [pygame.Rect(0, 0, 960, 540)]
+        self.boxes = [pygame.Rect(0, 0, 940, 600)]
         self.one_shot = False
         self.desired_action = "站"
 
@@ -213,7 +214,7 @@ class OriginalSkillLogicTests(unittest.TestCase):
 
     def test_player_hit_uses_weapon_box_against_original_enemy_hit_shape(self):
         visual = FakeVisual()
-        visual.boxes = [pygame.Rect(190, 365, 12, 18)]
+        visual.boxes = [pygame.Rect(190, GROUND_Y - 96, 12, 18)]
         player = Player(visual)
         player.attack_active = True
         player.last_attack_kind = "normal"
@@ -231,10 +232,64 @@ class OriginalSkillLogicTests(unittest.TestCase):
 
         self.assertLess(enemy.hp, enemy.max_hp)
 
+    def test_tutorial_dummies_only_accept_the_original_required_attack(self):
+        # Enemy.as gates HpXX by the tutorial dummy ID:
+        # 9001=normal attack, 9002=upper slash, 9003=down slash,
+        # 9004=skill 1.  A rejected collision is consumed by HitXX.objArr but
+        # must not change HP or award a combo.
+        cases = (
+            ("教学怪1", "run", False),
+            ("教学怪1", "normal", True),
+            ("教学怪2", "normal", False),
+            ("教学怪2", "up", True),
+            ("教学怪3", "up", False),
+            ("教学怪3", "down", True),
+            ("教学怪4", "skill2", False),
+            ("教学怪4", "skill1", True),
+        )
+        for name, attack_kind, expected_damage in cases:
+            with self.subTest(name=name, attack_kind=attack_kind):
+                visual = FakeVisual()
+                if attack_kind in ("skill1", "skill2", "skill3", "skill4"):
+                    # Put the visual on an original active damage frame so
+                    # the resolver reaches the tutorial gate.
+                    action = {"skill1": "技能1", "skill2": "技能2", "skill3": "技能3", "skill4": "技能4"}[attack_kind]
+                    starts = {"技能1": 259, "技能2": 360, "技能3": 324, "技能4": 278}
+                    visual.actions[action] = (starts[action], starts[action] + 40)
+                    visual.action = action
+                    visual.frame = starts[action] + 5
+                    visual.one_shot = True
+                    visual.boxes = [pygame.Rect(0, 0, 940, 600)]
+                else:
+                    # Disable the optional SWF visual path so fallback attack
+                    # boxes are used for normal/up/down attacks.
+                    visual.available = False
+                player = Player(visual)
+                player.attack_active = True
+                player.attack_timer = 1.0
+                player.last_attack_kind = attack_kind
+                player.combo = 1
+                enemy = Enemy(130, name=name, max_hp=200)
+                initial_hp = enemy.hp
+
+                game = Game.__new__(Game)
+                game.player = player
+                game.enemies = [enemy]
+                game.resolve_player_attack()
+
+                if expected_damage:
+                    self.assertLess(enemy.hp, initial_hp)
+                else:
+                    self.assertEqual(enemy.hp, initial_hp)
+                    if attack_kind in ("skill1", "skill2", "skill3", "skill4"):
+                        self.assertIn(enemy, player.skill_hit_targets)
+                    else:
+                        self.assertIn(enemy, player.attack_targets)
+
     def test_down_slash_knocks_back_along_attacker_facing_for_a_behind_center_hit(self):
         cases = (
-            (1, 98, pygame.Rect(130, 360, 40, 50)),
-            (-1, 129, pygame.Rect(110, 360, 40, 50)),
+            (1, 98, pygame.Rect(130, GROUND_Y - 100, 40, 50)),
+            (-1, 129, pygame.Rect(110, GROUND_Y - 100, 40, 50)),
         )
         for facing, enemy_x, hitbox in cases:
             with self.subTest(facing=facing):

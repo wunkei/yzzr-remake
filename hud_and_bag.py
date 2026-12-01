@@ -4,13 +4,27 @@ from __future__ import annotations
 import json
 import math
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
 
 import pygame
 
+from hidpi import (
+    get_scaled_cjk_font,
+    scale_point,
+    scale_rect,
+    scale_surface_cached,
+    upscale_surface_crisp,
+)
 from ui_hitbox import ContentHitbox
+from inventory_equipment import (
+    EQUIPMENT_DEFS,
+    EQUIPMENT_SLOT_LABELS,
+    EQUIPMENT_SLOT_NAMES,
+    EquipmentInventory,
+    EquipmentResult,
+)
 
 ROOT = Path(__file__).resolve().parent
 HUD_DIR = ROOT / "python_assets" / "hud"
@@ -33,6 +47,11 @@ QUALITY_COLORS = {
     3: (95, 185, 255),
     4: (210, 120, 255),
     5: (255, 195, 70),
+}
+# ItemsTooltip.as uses different quality numbers for equipment.
+EQUIPMENT_QUALITY_COLORS = {
+    1: (255, 255, 255), 2: (0, 102, 255), 3: (255, 51, 255),
+    4: (255, 153, 0), 5: (255, 153, 0), 6: (204, 51, 0),
 }
 SKILL_SLOTS_META = (
     ("H", "魔光闪", "a8", 35),
@@ -147,6 +166,19 @@ ITEM_CATALOG: dict[str, ItemDef] = {
         "经过反复锻打的精钢剑胚，可用于重铸高级利刃。", quality=2,
     ),
 }
+
+# Equipment names, levels and fixed attributes come from the same source
+# records as the slot model. Keep visual indices in this renderer adapter.
+for _item_id, _definition in EQUIPMENT_DEFS.items():
+    if _item_id in ITEM_CATALOG:
+        _name = _definition.name
+        if _definition.cosmetic_label:
+            _name += f" · {_definition.cosmetic_label}"
+        ITEM_CATALOG[_item_id] = replace(
+            ITEM_CATALOG[_item_id], name=_name, slot=_definition.slot,
+            description=_definition.description, quality=_definition.quality,
+            atk_bonus=_definition.attack,
+        )
 
 STORAGE_LABEL_TO_ITEM_ID = {
     "新手红药水": "hp_small",
@@ -426,10 +458,8 @@ class InventoryState:
             "iron_embryo": 1,
             "gem_ruby": 1,
             "gem_water": 1,
-            "helm_starter": 1,
         }
-        self.owned_weapons: set[int] = {0, 1, 2, 3, 4}
-        self.owned_costumes: set[int] = {0, 1}
+        self.equipment = EquipmentInventory()
         self.storage_items: list[str] = ["新手红药水", "强效蓝瓶", "铁剑胚", "初级火属性宝石"]
         self.cooldowns: dict[str, float] = {}
         self.active_hot_effects: list[dict[str, float]] = []
@@ -460,20 +490,28 @@ class InventoryState:
             return max(0, int(self.potions.get("hp", 0)))
         if item_id == "mp_small":
             return max(0, int(self.potions.get("mp", 0)))
-        item = ITEM_CATALOG.get(item_id)
-        if item and item.weapon_index is not None:
-            return 1 if item.weapon_index in self.owned_weapons else 0
-        if item and item.costume_index is not None:
-            return 1 if item.costume_index in self.owned_costumes else 0
+        if item_id in EQUIPMENT_DEFS:
+            return self.equipment.count(item_id)
         return max(0, int(self.extra_counts.get(item_id, 0)))
 
-    def add_item(self, item_id: str, amount: int = 1) -> None:
-        if item_id == "hp_small":
+    def add_item(self, item_id: str, amount: int = 1) -> int:
+        """Return the number accepted so full equipment bags never lose a drop silently."""
+        if item_id not in ITEM_CATALOG:
+            return 0
+        if item_id in EQUIPMENT_DEFS:
+            added = 0
+            for _ in range(max(0, amount)):
+                if not self.equipment.add_item(item_id).ok:
+                    break
+                added += 1
+            return added
+        elif item_id == "hp_small":
             self.potions["hp"] = max(0, int(self.potions.get("hp", 0)) + amount)
         elif item_id == "mp_small":
             self.potions["mp"] = max(0, int(self.potions.get("mp", 0)) + amount)
         else:
             self.extra_counts[item_id] = max(0, int(self.extra_counts.get(item_id, 0)) + amount)
+        return amount
 
     def _consume_one(self, item_id: str) -> bool:
         if self.get_count(item_id) <= 0:
@@ -604,20 +642,10 @@ class InventoryState:
         self.quick_slots[target] = item_id
         return target
 
-    def items_for_tab(self, tab_index: int) -> list[str]:
+    def items_for_tab(self, tab_index: int) -> list[str | None]:
         cat = CATEGORY_BY_TAB[tab_index]
         if cat == "equip":
-            ordered = [
-                "weapon_gold9",
-                "weapon_gold11",
-                "weapon_blue1",
-                "weapon_blue4",
-                "weapon_rose",
-                "armor_default",
-                "armor_s4",
-                "helm_starter",
-            ]
-            return [iid for iid in ordered if self.get_count(iid) > 0]
+            return self.equipment.bag_slots[:]
         if cat == "consumable":
             # Keep a depleted potion visible while it is still bound to the
             # quick bar so the player can replace it deliberately.
@@ -632,6 +660,64 @@ class InventoryState:
             if item.category == cat and self.get_count(iid) > 0
         ]
 
+    def apply_equipment(self, player: Any) -> None:
+        """Refresh source fixed bonuses and the selected weapon/costume together."""
+        if player is None:
+            return
+        bonuses = self.equipment.stat_bonuses()
+        previous = getattr(player, "equipment_bonuses", {})
+        first_load = not hasattr(player, "equipment_bonuses")
+        for stat in ("hp", "mp"):
+            old_max = getattr(player, f"max_{stat}", 0)
+            new_max = max(1, old_max - previous.get(stat, 0) + bonuses[stat])
+            value = getattr(player, stat, 0)
+            setattr(player, f"max_{stat}", new_max)
+            setattr(player, stat, new_max if first_load and value == old_max else min(value, new_max))
+        player.equipment_bonuses = bonuses
+        player.attack_power = 17 + (int(getattr(player, "level", 1)) - 1) * 3 + bonuses["attack"]
+        player.defense = bonuses["defense"]
+        player.magic_resist = bonuses["magic_resist"]
+        player.magic_attack = bonuses["magic_attack"]
+
+        visual = getattr(player, "visual", None)
+        if visual is None:
+            return
+        weapon = ITEM_CATALOG.get(self.equipment.active_weapon_id)
+        weapon_index = weapon.weapon_index if weapon else None
+        costume_index = 1 if self.equipment.equipped_slots.get("fashion") == "armor_s4" else 0
+        visual.armor_visible = self.equipment.equipped_slots.get("armor") is not None
+        if weapon_index is not None and getattr(visual, "weapon_index", None) != weapon_index:
+            if hasattr(visual, "_load_weapon") and (not getattr(visual, "use_cache", False) or getattr(visual, "_original_layers_loaded", False)):
+                visual._load_weapon(weapon_index)
+            else:
+                visual.weapon_index = weapon_index
+        changed = getattr(visual, "costume_index", None) != costume_index
+        visual.costume_index = costume_index
+        if getattr(visual, "use_cache", False) and weapon_index is not None:
+            combo = (costume_index, weapon_index)
+            if changed or getattr(visual, "_equipment_combo", None) != combo:
+                visual._set_active_combo(*combo)
+                visual._equipment_combo = combo
+
+    def equipment_action(
+        self, action: str, source: int | str, player: Any, *, target_slot: str | None = None,
+    ) -> EquipmentResult:
+        if action == "equip":
+            result = self.equipment.equip(int(source), int(getattr(player, "level", 1)), target_slot)
+        elif action == "unequip":
+            result = self.equipment.unequip(source)
+        else:
+            return EquipmentResult(False, "unknown_action")
+        if result.ok:
+            self.equipment.compact_bag()
+            self.apply_equipment(player)
+        return result
+
+    def switch_weapon(self, player: Any) -> str | None:
+        item_id = self.equipment.switch_weapon()
+        self.apply_equipment(player)
+        return item_id
+
 
 def draw_tooltip(
     surface: pygame.Surface,
@@ -640,15 +726,17 @@ def draw_tooltip(
     lines: list[str],
     fonts: dict[int, pygame.font.Font],
     title_color: tuple[int, int, int] = (255, 220, 120),
+    *,
+    ui_scale: float = 1.0,
 ) -> None:
     """Render an unobtrusive dark-gold RPG item/skill tooltip inside screen bounds."""
+    s = max(0.5, float(ui_scale))
     fb = fonts.get(12) or fonts[min(fonts)]
-    f_title = _get_ui_font(12, fb)
-    f_body = _get_ui_font(11, fb)
+    f_title = get_scaled_cjk_font(12, s) if abs(s - 1.0) > 0.02 else _get_ui_font(12, fb)
+    f_body = get_scaled_cjk_font(11, s) if abs(s - 1.0) > 0.02 else _get_ui_font(11, fb)
 
     wrapped: list[str] = []
     for raw in lines:
-        # Simple character wrap for Chinese UI descriptions
         line = ""
         for ch in raw:
             if len(line) >= 22:
@@ -659,23 +747,26 @@ def draw_tooltip(
         if line:
             wrapped.append(line)
 
-    max_w = max([f_title.size(title)[0]] + [f_body.size(l)[0] for l in wrapped] + [120])
-    box_w = min(280, max_w + 22)
-    box_h = 34 + len(wrapped) * 18 + 10
+    line_step = round(18 * s)
+    pad_x = round(11 * s)
+    max_w = max([f_title.size(title)[0]] + [f_body.size(l)[0] for l in wrapped] + [round(120 * s)])
+    box_w = min(round(290 * s), max_w + pad_x * 2)
+    box_h = round(34 * s) + len(wrapped) * line_step + round(10 * s)
     sw, sh = surface.get_size()
-    x = min(sw - box_w - 8, max(8, mouse_pos[0] + 14))
-    y = mouse_pos[1] + 16
-    if y + box_h > sh - 8:
-        y = max(8, mouse_pos[1] - box_h - 10)
+    margin = round(8 * s)
+    x = min(sw - box_w - margin, max(margin, mouse_pos[0] + round(14 * s)))
+    y = mouse_pos[1] + round(16 * s)
+    if y + box_h > sh - margin:
+        y = max(margin, mouse_pos[1] - box_h - round(10 * s))
 
     box = pygame.Rect(x, y, box_w, box_h)
     bg = pygame.Surface(box.size, pygame.SRCALPHA)
     bg.fill((18, 13, 14, 232))
     surface.blit(bg, box.topleft)
-    pygame.draw.rect(surface, (195, 148, 72), box, 1, border_radius=6)
-    _safe_crisp_text(surface, title, f_title, (box.x + 11, box.y + 8), title_color)
+    pygame.draw.rect(surface, (195, 148, 72), box, max(1, round(s)), border_radius=round(6 * s))
+    _safe_crisp_text(surface, title, f_title, (box.x + pad_x, box.y + round(8 * s)), title_color)
     for idx, line in enumerate(wrapped):
-        _safe_crisp_text(surface, line, f_body, (box.x + 11, box.y + 32 + idx * 18), (220, 214, 204))
+        _safe_crisp_text(surface, line, f_body, (box.x + pad_x, box.y + round(32 * s) + idx * line_step), (220, 214, 204))
 
 
 class OriginalHUD:
@@ -703,6 +794,7 @@ class OriginalHUD:
         self._last_hp_clip_w: int = 0
         self._last_mp_clip_w: int = 0
         self._last_exp_frame_idx: int = 0
+        self._last_enemy_hp_idx: int = 0
 
     def _get_unmasked_head(self, size: tuple[int, int] = (67, 63)) -> pygame.Surface | None:
         cached = self._head_cache.get(size)
@@ -713,7 +805,7 @@ class OriginalHUD:
         if raw is None:
             return None
         flipped = pygame.transform.flip(raw, True, False)
-        scaled = pygame.transform.smoothscale(flipped, size)
+        scaled = upscale_surface_crisp(flipped, size)
         self._head_cache[size] = scaled
         return scaled
 
@@ -726,7 +818,7 @@ class OriginalHUD:
         cache_key = (key, size)
         scaled = self._player_fill_cache.get(cache_key)
         if scaled is None:
-            scaled = pygame.transform.smoothscale(raw, size)
+            scaled = upscale_surface_crisp(raw, size)
             self._player_fill_cache[cache_key] = scaled
         return scaled
 
@@ -765,7 +857,7 @@ class OriginalHUD:
         cached = self._level_digit_cache.get(cache_key)
         if cached is not None:
             return cached
-        scaled = pygame.transform.smoothscale(glyph, (gw, gh))
+        scaled = upscale_surface_crisp(glyph, (gw, gh))
         self._level_digit_cache[cache_key] = scaled
         return scaled
 
@@ -819,7 +911,7 @@ class OriginalHUD:
             glyph = frames[int(ch)]
             gw = max(1, round(glyph.get_width() * scale))
             gh = max(1, round(glyph.get_height() * scale))
-            surface.blit(pygame.transform.smoothscale(glyph, (gw, gh)), (x, y))
+            surface.blit(scale_surface_cached(glyph, (gw, gh)), (x, y))
             x += gw + spacing_adj
         return x - topleft[0]
 
@@ -830,32 +922,43 @@ class OriginalHUD:
         camera_x: float,
         screen_top: int,
         font: pygame.font.Font,
+        *,
+        render_scale: float = 1.0,
     ) -> None:
         """Render the 100-frame original DefineSprite_4154 overhead bar above living mobs."""
         if getattr(enemy, "is_dead", False):
             return
+        s = max(0.5, float(render_scale))
         ASSETS.ensure_loaded()
         frames = ASSETS.sheets.get("enemy_hp", [])
-        max_hp = max(1, int(getattr(enemy, "max_hp", 1)))
-        hp = max(0, int(getattr(enemy, "hp", 0)))
-        bar_cx = round(enemy.rect.centerx - camera_x)
-        bar_y = screen_top - 14
+        max_hp = max(1.0, float(getattr(enemy, "max_hp", 1)))
+        hp = max(0.0, min(max_hp, float(getattr(enemy, "hp", 0))))
+        bar_cx = round((enemy.rect.centerx - camera_x) * s)
+        bar_y = round((screen_top - 14) * s)
 
         if frames:
-            idx = max(0, min(99, round((hp / max_hp) * 99)))
+            life_x = int(100.0 - (hp / max_hp) * 100.0)
+            idx = max(0, min(len(frames) - 1, max(1, life_x) - 1))
+            self._last_enemy_hp_idx = idx
             bar_surf = frames[idx]
+            if abs(s - 1.0) > 0.02:
+                bar_surf = scale_surface_cached(
+                    bar_surf,
+                    (max(1, round(bar_surf.get_width() * s)), max(1, round(bar_surf.get_height() * s))),
+                )
             bx = bar_cx - bar_surf.get_width() // 2
             surface.blit(bar_surf, (bx, bar_y))
             name_x = bx
         else:
-            bx = bar_cx - 28
-            pygame.draw.rect(surface, (36, 25, 33), (bx, bar_y, 56, 6), border_radius=2)
-            pygame.draw.rect(surface, (225, 55, 55), (bx, bar_y, round(56 * hp / max_hp), 6), border_radius=2)
+            bw, bh = round(56 * s), max(3, round(6 * s))
+            bx = bar_cx - bw // 2
+            pygame.draw.rect(surface, (36, 25, 33), (bx, bar_y, bw, bh), border_radius=max(1, round(2 * s)))
+            pygame.draw.rect(surface, (225, 55, 55), (bx, bar_y, round(bw * hp / max_hp), bh), border_radius=max(1, round(2 * s)))
             name_x = bx
 
         raw_name = str(getattr(enemy, "name", "")).split(" ")[0]
         if raw_name:
-            _safe_crisp_text(surface, raw_name, font, (name_x, bar_y - 17), (255, 224, 168))
+            _safe_crisp_text(surface, raw_name, font, (name_x, bar_y - round(17 * s)), (255, 224, 168))
 
     def draw_player_status(
         self,
@@ -895,15 +998,15 @@ class OriginalHUD:
         cfg.update(ASSETS.hud_manifest.get("player_hud", {}))
 
         stage_ox, stage_oy = cfg.get("stage_origin", [4, 4])
-        px, py = origin if origin is not None else (int(stage_ox), int(stage_oy))
         scale = float(ui_scale)
+        px, py = origin if origin is not None else (_round_half_up(stage_ox * scale), _round_half_up(stage_oy * scale))
         dt = max(0.0, float(dt))
 
         def _s(v: float) -> int:
             return _round_half_up(v * scale)
 
         fb = fonts.get(12) or fonts[min(fonts)]
-        f_tiny = _get_ui_font(10, fb)
+        f_tiny = get_scaled_cjk_font(10, scale) if abs(scale - 1.0) > 0.02 else _get_ui_font(10, fb)
 
         # --- Step 1 (plyerMC d1): Base player frame (images/626.png, 225x100) ---
         frame = ASSETS.surfaces.get("hud/player_frame")
@@ -913,7 +1016,7 @@ class OriginalHUD:
             else:
                 frame_size = (max(1, _s(frame.get_width())), max(1, _s(frame.get_height())))
                 if self._player_frame_cache is None or self._player_frame_cache.get_size() != frame_size:
-                    self._player_frame_cache = pygame.transform.smoothscale(frame, frame_size)
+                    self._player_frame_cache = upscale_surface_crisp(frame, frame_size)
                 draw_frame = self._player_frame_cache
             surface.blit(draw_frame, (px, py))
             self._player_frame_rect = pygame.Rect(px, py, draw_frame.get_width(), draw_frame.get_height())
@@ -926,7 +1029,7 @@ class OriginalHUD:
                 lb_surf = (
                     lvl_border
                     if scale == 1.0
-                    else pygame.transform.smoothscale(
+                    else scale_surface_cached(
                         lvl_border,
                         (max(1, _s(lvl_border.get_width())), max(1, _s(lvl_border.get_height()))),
                     )
@@ -1117,7 +1220,7 @@ class OriginalHUD:
                 if exp_frames:
                     exp_surf = exp_frames[frame_idx]
                     if scale != 1.0:
-                        exp_surf = pygame.transform.smoothscale(
+                        exp_surf = scale_surface_cached(
                             exp_surf,
                             (max(1, _s(exp_surf.get_width())), max(1, _s(exp_surf.get_height()))),
                         )
@@ -1149,9 +1252,9 @@ class OriginalHUD:
 
                 slot_bg = ASSETS.surfaces.get(f"hud/item_slot_bg_{idx}")
                 if slot_bg is not None:
-                    surface.blit(pygame.transform.smoothscale(slot_bg, slot_rect.size), slot_rect.topleft)
+                    surface.blit(scale_surface_cached(slot_bg, slot_rect.size), slot_rect.topleft)
                 else:
-                    pygame.draw.rect(surface, (36, 30, 32), slot_rect, border_radius=4)
+                    pygame.draw.rect(surface, (36, 30, 32), slot_rect, border_radius=max(2, _s(4)))
 
                 item_id = inventory.quick_slots[idx] if idx < len(inventory.quick_slots) else None
                 count = inventory.get_count(item_id) if item_id else 0
@@ -1159,8 +1262,8 @@ class OriginalHUD:
                 if item is not None:
                     icon = ASSETS.item_icons.get(item.icon_name)
                     if icon is not None:
-                        icon_size = max(12, slot_size - 10)
-                        scaled_icon = pygame.transform.smoothscale(icon, (icon_size, icon_size))
+                        icon_size = max(12, slot_size - _s(10))
+                        scaled_icon = scale_surface_cached(icon, (icon_size, icon_size))
                         if count <= 0:
                             scaled_icon = scaled_icon.copy()
                             scaled_icon.set_alpha(125)
@@ -1171,7 +1274,7 @@ class OriginalHUD:
                     if rem_cd > 0 and total_cd > 0 and cd_frames:
                         progress = max(0.0, min(1.0, 1.0 - rem_cd / total_cd))
                         f_idx = max(0, min(len(cd_frames) - 1, round(progress * (len(cd_frames) - 1))))
-                        cd_surf = pygame.transform.smoothscale(cd_frames[f_idx], (slot_size - 4, slot_size - 4))
+                        cd_surf = pygame.transform.smoothscale(cd_frames[f_idx], (slot_size - _s(4), slot_size - _s(4)))
                         cd_surf.set_alpha(205)
                         surface.blit(cd_surf, cd_surf.get_rect(center=slot_rect.center))
                         _safe_crisp_text(surface, f"{rem_cd:.0f}", f_tiny, slot_rect.center, (255, 235, 200), centered=True)
@@ -1180,7 +1283,7 @@ class OriginalHUD:
                         surface,
                         str(count),
                         f_tiny,
-                        (slot_rect.right - 6, slot_rect.bottom - 6),
+                        (slot_rect.right - _s(6), slot_rect.bottom - _s(6)),
                         (255, 248, 210),
                         centered=True,
                     )
@@ -1193,12 +1296,12 @@ class OriginalHUD:
 
                 hovered = slot_rect.collidepoint(mouse_pos)
                 if slot_frame_img is not None:
-                    surface.blit(pygame.transform.smoothscale(slot_frame_img, slot_rect.size), slot_rect.topleft)
+                    surface.blit(scale_surface_cached(slot_frame_img, slot_rect.size), slot_rect.topleft)
                 else:
-                    pygame.draw.rect(surface, (212, 165, 62), slot_rect, 1, border_radius=4)
+                    pygame.draw.rect(surface, (212, 165, 62), slot_rect, max(1, _s(1)), border_radius=max(2, _s(4)))
                 if hovered:
-                    pygame.draw.rect(surface, (255, 232, 130), slot_rect, 1, border_radius=4)
-                _safe_crisp_text(surface, str(idx + 1), f_tiny, (slot_rect.x + 3, slot_rect.y + 1), (255, 232, 150))
+                    pygame.draw.rect(surface, (255, 232, 130), slot_rect, max(1, _s(1)), border_radius=max(2, _s(4)))
+                _safe_crisp_text(surface, str(idx + 1), f_tiny, (slot_rect.x + _s(3), slot_rect.y + _s(1)), (255, 232, 150))
 
             # --- Step 9 (Play1_mc d126..138): Original 4 Buff sprites below quick slots ---
             self._draw_status_badges(surface, player, fonts, mouse_pos, px, py, scale, cfg)
@@ -1215,7 +1318,7 @@ class OriginalHUD:
         cfg: dict[str, Any] | None = None,
     ) -> None:
         fb = fonts.get(12) or fonts[min(fonts)]
-        f_tiny = _get_ui_font(10, fb)
+        f_tiny = get_scaled_cjk_font(10, ui_scale) if abs(ui_scale - 1.0) > 0.02 else _get_ui_font(10, fb)
         active: list[tuple[str, str, str, tuple[int, int, int], pygame.Surface | None]] = []
         if float(getattr(player, "zhongqiuState", 0)) > 0:
             active.append(("zhongqiu", "狂", "中秋狂化", (255, 174, 68), ASSETS.surfaces.get("hud/buff_zhongqiu")))
@@ -1248,7 +1351,7 @@ class OriginalHUD:
                 if ui_scale == 1.0:
                     draw_surf = sprite
                 else:
-                    draw_surf = pygame.transform.smoothscale(
+                    draw_surf = scale_surface_cached(
                         sprite,
                         (
                             max(1, _round_half_up(sprite.get_width() * ui_scale)),
@@ -1279,19 +1382,20 @@ class OriginalHUD:
             if hit:
                 self._hovered_tooltip = (title, lines, color)
 
-    def draw_combo(self, surface: pygame.Surface, player: Any) -> None:
+    def draw_combo(self, surface: pygame.Surface, player: Any, *, ui_scale: float = 1.0) -> None:
         combo = int(getattr(player, "combo", 0))
         timer = float(getattr(player, "combo_timer", 0.0))
         if combo < 2 or timer <= 0.0:
             return
+        s = max(0.5, float(ui_scale))
         ASSETS.ensure_loaded()
-        x, y = 16, 114
-        width = self._draw_digits(surface, "combo_digits", combo, (x, y), scale=0.30, spacing_adj=-7)
+        x, y = round(16 * s), round(114 * s)
+        width = self._draw_digits(surface, "combo_digits", combo, (x, y), scale=0.30 * s, spacing_adj=round(-7 * s))
         lbl = ASSETS.surfaces.get("hud/combo_label")
         if lbl is not None:
-            lw = max(1, round(lbl.get_width() * 0.42))
-            lh = max(1, round(lbl.get_height() * 0.42))
-            surface.blit(pygame.transform.smoothscale(lbl, (lw, lh)), (x + max(26, width + 4), y + 7))
+            lw = max(1, round(lbl.get_width() * 0.42 * s))
+            lh = max(1, round(lbl.get_height() * 0.42 * s))
+            surface.blit(scale_surface_cached(lbl, (lw, lh)), (x + max(round(26 * s), width + round(4 * s)), y + round(7 * s)))
 
     def draw_boss_hud(
         self,
@@ -1299,6 +1403,8 @@ class OriginalHUD:
         boss: Any,
         fonts: dict[int, pygame.font.Font],
         dt: float,
+        *,
+        ui_scale: float = 1.0,
     ) -> None:
         """Render multi-layer SWF BossLife_mc bar cleanly between Play1_mc and top-right F3 pill."""
         if boss is None or getattr(boss, "hp", 0) <= 0:
@@ -1313,12 +1419,12 @@ class OriginalHUD:
         if frame is None:
             return
 
-        # Keep the original bar clear of the enlarged item row and the stage label.
-        scale = 0.88
+        s = max(0.5, float(ui_scale))
+        scale = 0.88 * s
         fw = round(frame.get_width() * scale)
         fh = round(frame.get_height() * scale)
-        bx = 356
-        by = 8
+        bx = round(356 * s)
+        by = round(8 * s)
 
         boss_ident = id(boss)
         hp = max(0.0, float(getattr(boss, "hp", 0)))
@@ -1356,7 +1462,7 @@ class OriginalHUD:
         under_color = BOSS_BAR_COLORS[(rem_bars - 2) % len(BOSS_BAR_COLORS)] if rem_bars > 1 else None
 
         # Blit frame backdrop
-        scaled_frame = pygame.transform.smoothscale(frame, (fw, fh))
+        scaled_frame = scale_surface_cached(frame, (fw, fh))
         surface.blit(scaled_frame, (bx, by))
 
         # Boss portrait inside left square frame
@@ -1368,27 +1474,28 @@ class OriginalHUD:
         pimg = ASSETS.surfaces.get(portrait_key) or ASSETS.surfaces.get("hud/boss_portrait_1")
         prx, pry, prw, prh = [round(v * scale) for v in meta.get("portrait_rect", [2, 2, 47, 47])]
         if pbg is not None:
-            surface.blit(pygame.transform.smoothscale(pbg, (prw, prh)), (bx + prx, by + pry))
+            surface.blit(scale_surface_cached(pbg, (prw, prh)), (bx + prx, by + pry))
         if pimg is not None:
-            p_scaled = pygame.transform.smoothscale(pimg, (prw - 2, prh - 2))
-            surface.blit(p_scaled, (bx + prx + 1, by + pry + 1))
+            pad_p = max(1, round(s))
+            p_scaled = scale_surface_cached(pimg, (max(1, prw - pad_p * 2), max(1, prh - pad_p * 2)))
+            surface.blit(p_scaled, (bx + prx + pad_p, by + pry + pad_p))
 
         # Draw multi-layer bar fill inside track cutout
         tx, ty = bx + bar_rx, by + bar_ry
         if under_color is not None:
             under_surf = ASSETS.get_boss_bar_surface(under_color)
             if under_surf is not None:
-                u_scaled = pygame.transform.smoothscale(under_surf, (bar_rw, bar_rh))
+                u_scaled = scale_surface_cached(under_surf, (bar_rw, bar_rh))
                 surface.blit(u_scaled, (tx, ty))
 
         if trail_fill > cur_layer_fill:
             tw = max(1, round(bar_rw * trail_fill))
-            pygame.draw.rect(surface, (255, 240, 210), (tx, ty + 2, tw, max(2, bar_rh - 4)))
+            pygame.draw.rect(surface, (255, 240, 210), (tx, ty + round(2 * s), tw, max(2, bar_rh - round(4 * s))))
 
         cur_surf = ASSETS.get_boss_bar_surface(cur_color)
         if cur_surf is not None and cur_layer_fill > 0:
             cw = max(1, round(bar_rw * cur_layer_fill))
-            c_scaled = pygame.transform.smoothscale(cur_surf, (bar_rw, bar_rh))
+            c_scaled = scale_surface_cached(cur_surf, (bar_rw, bar_rh))
             surface.blit(c_scaled, (tx, ty), pygame.Rect(0, 0, cw, bar_rh))
 
         if self._boss_flash_timer > 0 and cur_layer_fill > 0:
@@ -1399,16 +1506,16 @@ class OriginalHUD:
 
         # Boss name, level & X{N} multiplier badge
         fb = fonts.get(12) or fonts[min(fonts)]
-        f_mid = _get_ui_font(12, fb)
-        f_small = _get_ui_font(11, fb)
+        f_mid = get_scaled_cjk_font(12, s) if abs(s - 1.0) > 0.02 else _get_ui_font(12, fb)
+        f_small = get_scaled_cjk_font(11, s) if abs(s - 1.0) > 0.02 else _get_ui_font(11, fb)
         clean_name = bname.replace("Boss", "").replace("BOSS", "").strip() or "首领"
         boss_lvl = getattr(boss, "level", 5 if "蛇" in clean_name else 10)
-        _safe_crisp_text(surface, f"{clean_name}   Lv.{boss_lvl}", f_mid, (tx + 4, by + 2), (255, 232, 165))
+        _safe_crisp_text(surface, f"{clean_name}   Lv.{boss_lvl}", f_mid, (tx + round(4 * s), by + round(2 * s)), (255, 232, 165))
 
         hp_label = f"{int(hp)} / {int(max_hp)}"
         _safe_crisp_text(surface, hp_label, f_small, (tx + bar_rw // 2, ty + bar_rh // 2), (255, 250, 240), centered=True)
         if rem_bars > 1:
-            _safe_crisp_text(surface, f"X{rem_bars}", f_mid, (tx + bar_rw - 26, by + 2), (255, 215, 95))
+            _safe_crisp_text(surface, f"X{rem_bars}", f_mid, (tx + bar_rw - round(26 * s), by + round(2 * s)), (255, 215, 95))
 
     def draw_skill_hotbar(
         self,
@@ -1417,56 +1524,93 @@ class OriginalHUD:
         hitboxes: dict[str, pygame.Rect],
         fonts: dict[int, pygame.font.Font],
         mouse_pos: tuple[int, int],
+        *,
+        ui_scale: float = 1.0,
+        source_layout: bool = False,
     ) -> None:
+        s = max(0.5, float(ui_scale))
         ASSETS.ensure_loaded()
         sh = surface.get_height()
-        bx, by = 10, sh - 54
+        # Play_Interface -> Play1_mc -> shape509 / p_8..p_15. Town uses the
+        # original display-list positions; the battle layout remains separate.
+        player_sx, player_sy = 0.999755859375, 1.00054931640625
+        slot_sx, slot_sy = 1.10272216796875, 1.10052490234375
+        slot_origins = (
+            (0.6, 536.65), (43.3, 536.6), (85.4, 536.6), (128.35, 536.65),
+            (170.4, 536.65), (213.35, 536.9), (255.2, 536.4), (297.9, 536.9),
+        )
+        if source_layout:
+            bx = round((10.2 - 2.65 * player_sx) * s)
+            by = round((7.0 + 533.4 * player_sy) * s)
+        else:
+            bx, by = round(10 * s), sh - round(47 * s)
         bar_bg = ASSETS.surfaces.get("hud/skill_bar_bg")
         if bar_bg is not None:
-            bg_size = (round(bar_bg.get_width() * 1.08), round(bar_bg.get_height() * 1.16))
-            surface.blit(pygame.transform.smoothscale(bar_bg, bg_size), (bx, by))
+            bg_sz = (
+                (max(1, round(334.75 * player_sx * s)), max(1, round(38.75 * player_sy * s)))
+                if source_layout else
+                (max(1, round(bar_bg.get_width() * s)), max(1, round(bar_bg.get_height() * s)))
+            )
+            surface.blit(scale_surface_cached(bar_bg, bg_sz), (bx, by))
         else:
-            pygame.draw.rect(surface, (42, 38, 42), (bx, by, 362, 46), border_radius=5)
+            pygame.draw.rect(surface, (42, 38, 42), (bx, by, round(335 * s), round(39 * s)), border_radius=round(5 * s))
 
-        f_tiny = _get_ui_font(10, fonts[min(fonts)])
+        f_tiny = get_scaled_cjk_font(10, s) if abs(s - 1.0) > 0.02 else _get_ui_font(10, fonts[min(fonts)])
         slot_frame = ASSETS.surfaces.get("hud/skill_slot_frame")
         cd_frames = ASSETS.sheets.get("skill_cd", [])
         skill_cds = getattr(player, "skill_cooldowns", {})
+        slot_sz = max(16, round(29 * s))
 
         for idx in range(8):
-            sx = bx + 4 + idx * 43
-            sy = by + 4
-            slot_rect = pygame.Rect(sx, sy, 36, 36)
+            if source_layout:
+                local_x, local_y = slot_origins[idx]
+                slot_rect = pygame.Rect(
+                    round((10.2 + local_x * player_sx) * s),
+                    round((7.0 + local_y * player_sy) * s),
+                    max(1, round(28.05 * slot_sx * player_sx * s)),
+                    max(1, round(28.3 * slot_sy * player_sy * s)),
+                )
+            else:
+                sx = bx + round((8 + idx * 40) * s)
+                sy = by + round(5 * s)
+                slot_rect = pygame.Rect(sx, sy, slot_sz, slot_sz)
             if slot_frame is not None:
-                surface.blit(pygame.transform.smoothscale(slot_frame, slot_rect.size), slot_rect.topleft)
+                surface.blit(scale_surface_cached(slot_frame, slot_rect.size), slot_rect.topleft)
 
             if idx < len(SKILL_SLOTS_META):
                 k_name, s_name, s_type, mp_cost = SKILL_SLOTS_META[idx]
-                hitboxes[f"hud_skill_{idx}"] = ContentHitbox(slot_rect, border_radius=4, tag=f"hud_skill_{idx}")
+                hitboxes[f"hud_skill_{idx}"] = ContentHitbox(slot_rect, border_radius=max(2, round(4 * s)), tag=f"hud_skill_{idx}")
 
                 icon = ASSETS.surfaces.get(f"hud/skill_icon_{idx + 1}")
                 if icon is not None:
-                    scaled_icon = pygame.transform.smoothscale(icon, (32, 32))
+                    ic_sz = (
+                        (max(1, round(icon.get_width() * slot_sx * player_sx * s)),
+                         max(1, round(icon.get_height() * slot_sy * player_sy * s)))
+                        if source_layout else
+                        (max(1, round(icon.get_width() * s)), max(1, round(icon.get_height() * s)))
+                    )
+                    draw_icon = scale_surface_cached(icon, ic_sz)
                     if getattr(player, "mp", 0) < mp_cost:
-                        scaled_icon = scaled_icon.copy()
-                        scaled_icon.set_alpha(130)
-                    surface.blit(scaled_icon, scaled_icon.get_rect(center=slot_rect.center))
+                        draw_icon = draw_icon.copy()
+                        draw_icon.set_alpha(130)
+                    surface.blit(draw_icon, draw_icon.get_rect(center=slot_rect.center))
 
                 rem = max(0.0, float(skill_cds.get(s_type, 0.0)))
                 max_cd = float(getattr(player, "SKILL_COOLDOWN_TIMES", {}).get(s_type, 4.0) or 4.0)
                 if rem > 0.0 and cd_frames:
                     progress = max(0.0, min(1.0, 1.0 - rem / max_cd))
                     f_idx = max(0, min(len(cd_frames) - 1, round(progress * (len(cd_frames) - 1))))
-                    cd_surf = pygame.transform.smoothscale(cd_frames[f_idx], (34, 34))
+                    cd_sz = max(8, round(28 * s))
+                    cd_surf = pygame.transform.smoothscale(cd_frames[f_idx], (cd_sz, cd_sz))
                     cd_surf.set_alpha(200)
                     surface.blit(cd_surf, cd_surf.get_rect(center=slot_rect.center))
 
-                _safe_crisp_text(surface, k_name, f_tiny, (slot_rect.x + 2, slot_rect.y + 1), (255, 240, 165))
+                _safe_crisp_text(surface, k_name, f_tiny, (slot_rect.x + round(2 * s), slot_rect.y + round(1 * s)), (255, 240, 165))
                 if rem > 0.0:
                     _safe_crisp_text(surface, f"{rem:.0f}", f_tiny, slot_rect.center, (255, 190, 140), centered=True)
 
                 if slot_rect.collidepoint(mouse_pos):
-                    pygame.draw.rect(surface, (255, 220, 110), slot_rect, 1, border_radius=4)
+                    pygame.draw.rect(surface, (255, 220, 110), slot_rect, max(1, round(s)), border_radius=max(2, round(4 * s)))
                     self._hovered_tooltip = (
                         f"{s_name} [{k_name}]",
                         [f"消耗 MP: {mp_cost}  |  点击或按 [{k_name}] 施放"],
@@ -1479,39 +1623,44 @@ class OriginalHUD:
         hitboxes: dict[str, pygame.Rect],
         fonts: dict[int, pygame.font.Font],
         mouse_pos: tuple[int, int],
+        *,
+        ui_scale: float = 1.0,
     ) -> None:
-        """Render bottom-right _Move_mc2 action bar (宠物 / 背包 / 系统 / 商城)."""
+        """Render bottom-right _Move_mc2 action bar (宠物 / 背包 / 系统 / 商城) at crisp HiDPI resolution."""
+        s = max(0.5, float(ui_scale))
         ASSETS.ensure_loaded()
         sw, sh = surface.get_size()
         dock_bg = ASSETS.surfaces.get("hud/dock_bg")
-        dx = sw - 274
-        dy = sh - 46
+        dx = sw - round(269 * s)
+        dy = sh - round(44 * s)
         if dock_bg is not None:
-            surface.blit(dock_bg, (dx, dy))
+            bg_sz = (max(1, round(dock_bg.get_width() * s)), max(1, round(dock_bg.get_height() * s)))
+            surface.blit(scale_surface_cached(dock_bg, bg_sz), (dx, dy))
 
-        f_tiny = _get_ui_font(10, fonts[min(fonts)])
+        f_tiny = get_scaled_cjk_font(10, s) if abs(s - 1.0) > 0.02 else _get_ui_font(10, fonts[min(fonts)])
         buttons = (
-            ("dock_pet", "hud/dock_pet", "hud/dock_pet_hover", (dx + 32, dy + 14), "宠物 (敬请期待)"),
-            ("dock_bag", "hud/dock_bag", "hud/dock_bag_hover", (dx + 94, dy + 14), "打开背包 [B]"),
-            ("dock_sys", "hud/dock_sys", "hud/dock_sys_hover", (dx + 156, dy + 14), "系统菜单 [Esc]"),
-            ("dock_shop", "hud/dock_shop", "hud/dock_shop_hover", (dx + 220, dy + 12), "城镇商店"),
+            ("dock_pet", "hud/dock_pet", "hud/dock_pet_hover", (dx + round(32 * s), dy + round(10 * s)), "宠物 (敬请期待)"),
+            ("dock_bag", "hud/dock_bag", "hud/dock_bag_hover", (dx + round(94 * s), dy + round(10 * s)), "打开背包 [B]"),
+            ("dock_sys", "hud/dock_sys", "hud/dock_sys_hover", (dx + round(156 * s), dy + round(10 * s)), "系统菜单 [Esc]"),
+            ("dock_shop", "hud/dock_shop", "hud/dock_shop_hover", (dx + round(220 * s), dy + round(8 * s)), "城镇商店"),
         )
         for tag, k_up, k_hov, center, tip in buttons:
-            btn_rect = pygame.Rect(center[0] - 26, center[1] - 22, 52, 44)
-            hitboxes[tag] = ContentHitbox(btn_rect, border_radius=6, tag=tag)
+            bw, bh = round(56 * s), round(48 * s)
+            btn_rect = pygame.Rect(center[0] - bw // 2, center[1] - bh // 2, bw, bh)
+            hitboxes[tag] = ContentHitbox(btn_rect, border_radius=max(2, round(6 * s)), tag=tag)
             hovered = btn_rect.collidepoint(mouse_pos)
             img = ASSETS.surfaces.get(k_hov if hovered else k_up) or ASSETS.surfaces.get(k_up)
             if img is not None:
-                iw = round(img.get_width() * 0.72)
-                ih = round(img.get_height() * 0.72)
-                surface.blit(pygame.transform.smoothscale(img, (iw, ih)), (center[0] - iw // 2, center[1] - ih // 2))
+                im_sz = (max(1, round(img.get_width() * s)), max(1, round(img.get_height() * s)))
+                scaled_im = scale_surface_cached(img, im_sz)
+                surface.blit(scaled_im, scaled_im.get_rect(center=center))
             if tag == "dock_bag":
-                _safe_crisp_text(surface, "B", f_tiny, (btn_rect.right - 10, btn_rect.top + 1), (255, 232, 130))
+                _safe_crisp_text(surface, "B", f_tiny, (btn_rect.right - round(10 * s), btn_rect.top + round(2 * s)), (255, 232, 130))
             if hovered:
                 self._hovered_tooltip = (tip, ["左键点击"], (255, 225, 140))
 
         controls = "A/D 移动 · J 攻 · K 跳 · H/U/I/O 技 · 1-3 药 · B 背包 · L/C 换装"
-        _safe_crisp_text(surface, controls, f_tiny, (356, sh - 20), (195, 206, 220))
+        _safe_crisp_text(surface, controls, f_tiny, (round(349 * s), sh - round(20 * s)), (195, 206, 220))
 
     def draw_lobby_bag_button(
         self,
@@ -1519,24 +1668,90 @@ class OriginalHUD:
         hitboxes: dict[str, pygame.Rect],
         fonts: dict[int, pygame.font.Font],
         mouse_pos: tuple[int, int],
+        *,
+        ui_scale: float = 1.0,
     ) -> None:
         """Compact original bag button placed in open top-bar gap (clear of pixel (421, 538) and map btn)."""
+        s = max(0.5, float(ui_scale))
         ASSETS.ensure_loaded()
-        btn_rect = pygame.Rect(404, 14, 88, 38)
-        hovered = btn_rect.collidepoint(mouse_pos)
-        hitboxes["btn_bag"] = ContentHitbox(btn_rect, border_radius=8, tag="btn_bag")
+        logical_rect = pygame.Rect(394, 14, 88, 38)
+        phys_rect = scale_rect(logical_rect, s)
+        hovered = logical_rect.collidepoint(mouse_pos)
+        hitboxes["btn_bag"] = ContentHitbox(logical_rect, border_radius=8, tag="btn_bag")
 
         bg_col = (84, 46, 24) if hovered else (38, 25, 20)
         bd_col = (255, 215, 115) if hovered else (165, 118, 62)
-        pygame.draw.rect(surface, bg_col, btn_rect, border_radius=8)
-        pygame.draw.rect(surface, bd_col, btn_rect, 2 if hovered else 1, border_radius=8)
+        pygame.draw.rect(surface, bg_col, phys_rect, border_radius=round(8 * s))
+        pygame.draw.rect(surface, bd_col, phys_rect, max(1, round((2 if hovered else 1) * s)), border_radius=round(8 * s))
 
         bag_icon = ASSETS.surfaces.get("hud/dock_bag_hover" if hovered else "hud/dock_bag")
         if bag_icon is not None:
-            scaled = pygame.transform.smoothscale(bag_icon, (30, 28))
-            surface.blit(scaled, (btn_rect.x + 6, btn_rect.y + 5))
-        f_small = _get_ui_font(12, fonts[min(fonts)])
-        _safe_crisp_text(surface, "背包[B]", f_small, (btn_rect.x + 38, btn_rect.y + 11), (255, 228, 155))
+            scaled = scale_surface_cached(bag_icon, (max(1, round(30 * s)), max(1, round(28 * s))))
+            surface.blit(scaled, (phys_rect.x + round(6 * s), phys_rect.y + round(5 * s)))
+        f_small = get_scaled_cjk_font(12, s) if abs(s - 1.0) > 0.02 else _get_ui_font(12, fonts[min(fonts)])
+        _safe_crisp_text(surface, "背包[B]", f_small, (phys_rect.x + round(38 * s), phys_rect.y + round(11 * s)), (255, 228, 155))
+
+    def draw_lobby_status(
+        self,
+        surface: pygame.Surface,
+        player: Any,
+        inventory: InventoryState,
+        hitboxes: dict[str, pygame.Rect],
+        fonts: dict[int, pygame.font.Font],
+        *,
+        dt: float = 0.0,
+        mouse_pos: tuple[int, int] = (0, 0),
+        bag_open: bool = False,
+        ui_scale: float = 1.0,
+    ) -> None:
+        """Keep Play1_mc's live status visible in town, as Play_Interface does."""
+        s = max(0.5, float(ui_scale))
+        phys_mpos = scale_point(mouse_pos, s)
+        self._hovered_tooltip = None
+        # Town also owns NPC, map and menu hitboxes. Convert only this draw's
+        # status controls so another control cannot be scaled a second time.
+        status_hitboxes: dict[str, pygame.Rect] = {}
+        for key in tuple(hitboxes):
+            if key.startswith(("hud_item_", "hud_skill_")):
+                hitboxes.pop(key, None)
+        # P1 (10.2, 7) contains plyerMC (-14.45, -2.95); the 626 bitmap
+        # starts at (2.7, 0) inside shape627. Keep this source placement local
+        # to town, where the entire original interface is being restored.
+        origin = (round(-1.54713134765625 * s), round(4.048379516601562 * s))
+        self.draw_player_status(
+            surface, player, inventory, status_hitboxes, fonts, phys_mpos,
+            dt, ui_scale=s, origin=origin,
+        )
+        if player is not None and float(getattr(player, "hp", 0)) > 0:
+            self.draw_skill_hotbar(
+                surface, player, status_hitboxes, fonts, phys_mpos,
+                ui_scale=s, source_layout=True,
+            )
+
+        def logical_rect(rect: pygame.Rect) -> pygame.Rect:
+            return pygame.Rect(
+                round(rect.x / s), round(rect.y / s),
+                max(1, round(rect.w / s)), max(1, round(rect.h / s)),
+            )
+
+        for key, rect in status_hitboxes.items():
+            hitboxes[key] = ContentHitbox(
+                logical_rect(rect),
+                mask=getattr(rect, "mask", None),
+                border_radius=max(0, round(getattr(rect, "border_radius", 0) / s)),
+                source_surf=getattr(rect, "source_surf", None),
+                tag=getattr(rect, "tag", key),
+            )
+        if self._player_frame_rect is not None:
+            self._player_frame_rect = logical_rect(self._player_frame_rect)
+        if self._exp_arc_rect is not None:
+            self._exp_arc_rect = logical_rect(self._exp_arc_rect)
+        self._status_badge_rects = {
+            key: logical_rect(rect) for key, rect in self._status_badge_rects.items()
+        }
+        if not bag_open and self._hovered_tooltip is not None:
+            title, lines, color = self._hovered_tooltip
+            draw_tooltip(surface, phys_mpos, title, lines, fonts, color, ui_scale=s)
 
     def draw_battle_hud(
         self,
@@ -1550,24 +1765,42 @@ class OriginalHUD:
         dt: float = 0.0,
         mouse_pos: tuple[int, int] = (0, 0),
         bag_open: bool = False,
+        ui_scale: float = 1.0,
     ) -> None:
+        s = max(0.5, float(ui_scale))
+        phys_mpos = scale_point(mouse_pos, s)
         self._hovered_tooltip = None
         for key in list(hitboxes):
             if key.startswith("hud_") or key.startswith("dock_"):
                 hitboxes.pop(key, None)
 
-        self.draw_player_status(surface, player, inventory, hitboxes, fonts, mouse_pos, dt)
-        self.draw_combo(surface, player)
+        self.draw_player_status(surface, player, inventory, hitboxes, fonts, phys_mpos, dt, ui_scale=s)
+        self.draw_combo(surface, player, ui_scale=s)
 
         boss = next((e for e in enemies if getattr(e, "kind", 0) == 2 and getattr(e, "hp", 0) > 0), None)
-        self.draw_boss_hud(surface, boss, fonts, dt)
+        self.draw_boss_hud(surface, boss, fonts, dt, ui_scale=s)
 
-        self.draw_skill_hotbar(surface, player, hitboxes, fonts, mouse_pos)
-        self.draw_battle_dock(surface, hitboxes, fonts, mouse_pos)
+        self.draw_skill_hotbar(surface, player, hitboxes, fonts, phys_mpos, ui_scale=s)
+        self.draw_battle_dock(surface, hitboxes, fonts, phys_mpos, ui_scale=s)
+
+        if abs(s - 1.0) > 0.005:
+            for key in list(hitboxes):
+                if key.startswith("hud_") or key.startswith("dock_"):
+                    r = hitboxes[key]
+                    hitboxes[key] = ContentHitbox(
+                        (round(r.x / s), round(r.y / s), max(1, round(r.w / s)), max(1, round(r.h / s))),
+                        border_radius=max(1, round(getattr(r, "border_radius", 4) / s)),
+                        tag=getattr(r, "tag", key),
+                    )
+            if self._player_frame_rect is not None:
+                pr = self._player_frame_rect
+                self._player_frame_rect = pygame.Rect(round(pr.x / s), round(pr.y / s), max(1, round(pr.w / s)), max(1, round(pr.h / s)))
+            for bk, br in list(self._status_badge_rects.items()):
+                self._status_badge_rects[bk] = pygame.Rect(round(br.x / s), round(br.y / s), max(1, round(br.w / s)), max(1, round(br.h / s)))
 
         if not bag_open and self._hovered_tooltip is not None:
             title, lines, col = self._hovered_tooltip
-            draw_tooltip(surface, mouse_pos, title, lines, fonts, col)
+            draw_tooltip(surface, phys_mpos, title, lines, fonts, col, ui_scale=s)
 
 
 class InventoryBagModal:
@@ -1577,18 +1810,53 @@ class InventoryBagModal:
         self.is_open: bool = False
         self.active_tab: int = 0
         self.selected_item_id: str | None = None
-        self.scale: float = 0.85
-        self.offset: tuple[int, int] = (97, 15)  # Centers 765x510 in 960x540
+        self.scale: float = 1.0
+        self.offset: tuple[float, float] = (0, 0)
         self._bag_exp_scaled_cache: tuple[tuple[int, int], pygame.Surface] | None = None
+        self.context_menu: tuple[str, int | str, tuple[int, int]] | None = None
+        self._menu_actions: dict[str, tuple[str, int | str, str | None]] = {}
 
     def _to_screen_rect(self, native_x: float, native_y: float, native_w: float, native_h: float) -> pygame.Rect:
         ox, oy = self.offset
-        return pygame.Rect(
-            round(ox + native_x * self.scale),
-            round(oy + native_y * self.scale),
-            round(native_w * self.scale),
-            round(native_h * self.scale),
-        )
+        return scale_rect((ox + native_x, oy + native_y, native_w, native_h), self.scale)
+
+    def _logical_rect(self, x: float, y: float, w: float, h: float) -> pygame.Rect:
+        return scale_rect((self.offset[0] + x, self.offset[1] + y, w, h), 1.0)
+
+    def _draw_field(self, surface: pygame.Surface, field: dict[str, Any], value: str) -> None:
+        x, y = field["origin"]
+        bx, by, bw, bh = field["bounds"]
+        inset = float(field.get("inset", 2))
+        rect = self._to_screen_rect(x + bx + inset, y + by + inset, bw - inset * 2, bh - inset * 2)
+        font = get_scaled_cjk_font(round(field["font_size"]), self.scale, prefer_simsun=True)
+        text = font.render(value, True, field.get("color", [255, 255, 255])[:3])
+        if text.get_width() > rect.width:
+            text = pygame.transform.smoothscale(text, (rect.width, text.get_height()))
+        dest = text.get_rect(topleft=rect.topleft)
+        if field.get("align") == "center":
+            dest.centerx = rect.centerx
+        old_clip = surface.get_clip()
+        surface.set_clip(rect.clip(old_clip))
+        surface.blit(text, dest)
+        surface.set_clip(old_clip)
+
+    def _item_tooltip(self, item_id: str, hint: str = "") -> tuple[str, list[str], tuple[int, int, int]]:
+        item = ITEM_CATALOG[item_id]
+        definition = EQUIPMENT_DEFS.get(item_id)
+        lines = []
+        if definition:
+            level = "不限等级" if definition.required_level == 100 else f"穿戴等级 {definition.required_level}"
+            lines.append(f"{EQUIPMENT_SLOT_LABELS[definition.slot]} · {level}")
+            names = {"hp": "生命", "mp": "魔力", "attack": "攻击", "defense": "防御", "magic_resist": "魔抗", "magic_attack": "破魔"}
+            lines.extend(f"{label} +{getattr(definition, key)}" for key, label in names.items() if getattr(definition, key))
+            if definition.cosmetic:
+                lines.append("幻化只改变外观，属性继承底装")
+        else:
+            lines.append(item.description)
+        if hint:
+            lines.append(hint)
+        colors = EQUIPMENT_QUALITY_COLORS if definition else QUALITY_COLORS
+        return item.name, lines, colors.get(item.quality, (255, 220, 120))
 
     def _draw_equip_icon(
         self,
@@ -1599,27 +1867,79 @@ class InventoryBagModal:
         badge_color: tuple[int, int, int] = (120, 240, 145),
         font: pygame.font.Font | None = None,
         dimmed: bool = False,
+        ui_scale: float = 1.0,
     ) -> None:
         if not item_id or item_id not in ITEM_CATALOG:
             return
+        s = max(0.5, float(ui_scale))
         item = ITEM_CATALOG[item_id]
         icon = ASSETS.item_icons.get(item.icon_name)
         if icon is not None:
-            pad = 6
-            scaled = pygame.transform.smoothscale(icon, (max(8, rect.w - pad), max(8, rect.h - pad)))
+            target_w = round(icon.get_width() * s)
+            target_h = round(icon.get_height() * s)
+            scaled = scale_surface_cached(icon, (max(1, target_w), max(1, target_h)))
             if dimmed:
+                scaled = scaled.copy()
                 scaled.set_alpha(105)
-            surface.blit(scaled, scaled.get_rect(center=rect.center))
+            # Shop_picNEW's cropped export starts at its registration point;
+            # shrinking/centering it shifts the embedded frame inside its slot.
+            dest = rect.topleft if item.category == "equip" else scaled.get_rect(center=rect.center)
+            surface.blit(scaled, dest)
         if badge and font is not None:
-            badge_w = max(18, font.size(badge)[0] + 7)
-            badge_rect = pygame.Rect(rect.right - badge_w - 2, rect.bottom - 16, badge_w, 14)
+            badge_w = max(round(18 * s), font.size(badge)[0] + round(7 * s))
+            badge_h = max(14, font.get_linesize() + round(2 * s))
+            badge_rect = pygame.Rect(rect.right - badge_w - round(2 * s), rect.bottom - badge_h - round(2 * s), badge_w, badge_h)
             badge_bg = pygame.Surface(badge_rect.size, pygame.SRCALPHA)
             badge_bg.fill((18, 12, 12, 205))
             surface.blit(badge_bg, badge_rect.topleft)
             border_color = tuple(round(channel * 0.72) for channel in badge_color) if dimmed else badge_color
             text_color = (180, 168, 152) if dimmed else badge_color
-            pygame.draw.rect(surface, border_color, badge_rect, 1, border_radius=3)
-            _safe_crisp_text(surface, badge, font, (badge_rect.x + 3, badge_rect.y + 1), text_color, shadow=False)
+            pygame.draw.rect(surface, border_color, badge_rect, max(1, round(s)), border_radius=max(2, round(3 * s)))
+            _safe_crisp_text(surface, badge, font, (badge_rect.x + round(3 * s), badge_rect.y + round(1 * s)), text_color, shadow=False)
+
+    def _draw_context_menu(
+        self, surface: pygame.Surface, inventory: InventoryState,
+        hitboxes: dict[str, pygame.Rect], mouse_pos: tuple[int, int],
+    ) -> None:
+        self._menu_actions.clear()
+        if self.context_menu is None:
+            return
+        kind, source, anchor = self.context_menu
+        item_id = (inventory.equipment.bag_slots[int(source)] if kind == "bag"
+                   else inventory.equipment.equipped_slots.get(str(source)))
+        if not item_id or item_id != self.selected_item_id:
+            self.context_menu = None
+            return
+        rows: list[tuple[str, str, str | None]] = []
+        if kind == "bag":
+            rows.append(("equip", "装备", None))
+            if EQUIPMENT_DEFS[item_id].slot == "weapon":
+                rows.append(("equip_secondary", "装备到副手", "weapon_secondary"))
+        elif source in ("weapon", "weapon_secondary"):
+            active_slot = EQUIPMENT_SLOT_NAMES[inventory.equipment.active_weapon_slot]
+            if source != active_slot:
+                rows.append(("switch_weapon", "切换使用", None))
+        else:
+            rows.append(("unequip", "卸下", None))
+        rows.append(("cancel", "取消", None))
+        width, row_height, padding = 144, 27, 5
+        height = row_height * len(rows) + padding * 2
+        x = max(4, min(anchor[0] + 8, round(surface.get_width() / self.scale) - width - 4))
+        y = max(4, min(anchor[1] + 8, round(surface.get_height() / self.scale) - height - 4))
+        menu_rect = scale_rect((x, y, width, height), self.scale)
+        pygame.draw.rect(surface, (39, 27, 24), menu_rect, border_radius=max(2, round(4 * self.scale)))
+        pygame.draw.rect(surface, (193, 147, 82), menu_rect, max(1, round(self.scale)), border_radius=max(2, round(4 * self.scale)))
+        font = get_scaled_cjk_font(12, self.scale)
+        for index, (action, label, target) in enumerate(rows):
+            key = f"bag_menu_{action}"
+            rect = pygame.Rect(x + padding, y + padding + index * row_height, width - padding * 2, row_height)
+            hitboxes[key] = ContentHitbox(rect, tag=key)
+            physical = scale_rect(rect, self.scale)
+            if rect.collidepoint(mouse_pos):
+                pygame.draw.rect(surface, (97, 62, 35), physical)
+            _safe_crisp_text(surface, label, font, physical.center, (255, 229, 179), centered=True)
+            operation = "equip" if action == "equip_secondary" else action
+            self._menu_actions[key] = (operation, source, target)
 
     def draw(
         self,
@@ -1631,10 +1951,15 @@ class InventoryBagModal:
         mouse_pos: tuple[int, int],
         *,
         preview_draw_fn: Callable[[pygame.Surface, tuple[int, int]], None] | None = None,
+        ui_scale: float = 1.0,
     ) -> None:
         if not self.is_open:
             return
+        s = max(0.5, float(ui_scale))
+        self.scale = s
+        phys_mpos = scale_point(mouse_pos, s)
         ASSETS.ensure_loaded()
+        self.offset = tuple(ASSETS.bag_manifest.get("stage_origin", [0, 0]))
         for k in list(hitboxes):
             if k.startswith("bag_"):
                 hitboxes.pop(k, None)
@@ -1646,27 +1971,29 @@ class InventoryBagModal:
 
         manifest = ASSETS.bag_manifest
         pw, ph = manifest.get("panel_size", [900, 600])
-        panel_rect = self._to_screen_rect(0, 0, pw, ph)
+        bx, by = manifest.get("background_origin", [9, -11])
+        panel_rect = self._to_screen_rect(bx, by, pw, ph)
         panel_img = ASSETS.surfaces.get("bag/bag_panel")
         if panel_img is not None:
-            surface.blit(pygame.transform.smoothscale(panel_img, panel_rect.size), panel_rect.topleft)
+            surface.blit(scale_surface_cached(panel_img, panel_rect.size), panel_rect.topleft)
         else:
-            pygame.draw.rect(surface, (42, 28, 22), panel_rect, border_radius=12)
-            pygame.draw.rect(surface, (195, 145, 70), panel_rect, 2, border_radius=12)
+            pygame.draw.rect(surface, (42, 28, 22), panel_rect, border_radius=round(12 * s))
+            pygame.draw.rect(surface, (195, 145, 70), panel_rect, max(2, round(2 * s)), border_radius=round(12 * s))
 
         fb = fonts.get(12) or fonts[min(fonts)]
-        f_mid = _get_ui_font(12, fb)
-        f_small = _get_ui_font(11, fb)
-        f_tiny = _get_ui_font(11, fb)
+        f_mid = get_scaled_cjk_font(12, s) if abs(s - 1.0) > 0.02 else _get_ui_font(12, fb)
+        f_small = get_scaled_cjk_font(11, s) if abs(s - 1.0) > 0.02 else _get_ui_font(11, fb)
+        f_tiny = f_small
 
         # Close button (DefineButton 183)
         cx, cy = manifest.get("close_pos", [828, 9])
-        close_rect = self._to_screen_rect(cx, cy, 66, 67)
-        c_hov = close_rect.collidepoint(mouse_pos)
+        cw, ch = manifest.get("close_size", [66, 67])
+        close_rect = self._to_screen_rect(cx, cy, cw, ch)
+        c_hov = close_rect.collidepoint(phys_mpos)
         close_img = ASSETS.surfaces.get("bag/close_hover" if c_hov else "bag/close_up")
         if close_img is not None:
-            surface.blit(pygame.transform.smoothscale(close_img, close_rect.size), close_rect.topleft)
-        hitboxes["bag_close"] = ContentHitbox(close_rect, border_radius=8, tag="bag_close")
+            surface.blit(scale_surface_cached(close_img, close_rect.size), close_rect.topleft)
+        hitboxes["bag_close"] = ContentHitbox(self._logical_rect(cx, cy, cw, ch), border_radius=8, tag="bag_close")
 
         # 5 Category Tabs (装备 / 消耗 / 宝石 / 其他 / 任务)
         for tab in manifest.get("tabs", []):
@@ -1674,74 +2001,74 @@ class InventoryBagModal:
             tx, ty = tab["pos"]
             tw, th = tab["size"]
             t_rect = self._to_screen_rect(tx, ty, tw, th)
-            hitboxes[f"bag_tab_{t_idx}"] = ContentHitbox(t_rect, border_radius=4, tag=f"bag_tab_{t_idx}")
-            state = "active" if t_idx == self.active_tab else ("hover" if t_rect.collidepoint(mouse_pos) else "up")
+            hitboxes[f"bag_tab_{t_idx}"] = ContentHitbox(self._logical_rect(tx, ty, tw, th), border_radius=4, tag=f"bag_tab_{t_idx}")
+            state = "active" if t_idx == self.active_tab else ("hover" if t_rect.collidepoint(phys_mpos) else "up")
             t_img = ASSETS.surfaces.get(f"bag/tab_{t_idx}_{state}")
             if t_img is not None:
-                surface.blit(pygame.transform.smoothscale(t_img, t_rect.size), t_rect.topleft)
+                surface.blit(scale_surface_cached(t_img, t_rect.size), t_rect.topleft)
             else:
                 _safe_crisp_text(surface, tab["name"], f_small, t_rect.center, (255, 220, 140), centered=True)
 
         tooltip_data: tuple[str, list[str], tuple[int, int, int]] | None = None
 
         # Left Character Showcase & Equipped Slots
-        visual = getattr(player, "visual", None)
-        cur_weapon_idx = getattr(visual, "weapon_index", 0) if visual else 0
-        cur_costume_idx = getattr(visual, "costume_index", 0) if visual else 0
-        equipped_weapon_id = WEAPON_ITEM_BY_INDEX.get(cur_weapon_idx, "weapon_gold9")
-        equipped_armor_id = COSTUME_ITEM_BY_INDEX.get(cur_costume_idx, "armor_default")
-
-        # Character preview inside left frame showcase
-        char_box_vals = manifest.get("character_box", [132, 130, 240, 265])
+        # Character preview inside left frame showcase (pass logical bottom_center to preview_draw_fn)
+        char_box_vals = manifest.get("character_box", [187, 200, 167, 167])
         char_rect = self._to_screen_rect(*char_box_vals)
         if preview_draw_fn is not None:
-            preview_draw_fn(surface, (char_rect.centerx, char_rect.bottom - 38))
+            px, py = manifest.get("preview_bottom_center", [270.55, 366.85])
+            log_cx = round(self.offset[0] + px)
+            log_bot = round(self.offset[1] + py)
+            preview_draw_fn(surface, (log_cx, log_bot))
         else:
             head = ASSETS.surfaces.get("hud/player_head")
             if head is not None:
-                hs = pygame.transform.smoothscale(head, (88, 88))
+                # Keep the original 146x138 portrait ratio.  Stretching it to
+                # a square makes the high-resolution source look soft and
+                # slightly too tall in the bag preview.
+                target_w = max(1, round(88 * s))
+                target_h = max(1, round(88 * s))
+                fit = min(target_w / max(1, head.get_width()), target_h / max(1, head.get_height()))
+                head_size = (
+                    max(1, round(head.get_width() * fit)),
+                    max(1, round(head.get_height() * fit)),
+                )
+                hs = scale_surface_cached(head, head_size)
                 surface.blit(hs, hs.get_rect(center=char_rect.center))
 
         # Left equip slot items (z1_0..z1_7)
         equip_slots_cfg = manifest.get("equip_slots", {})
-        equipped_map = {
-            "weapon": equipped_weapon_id,
-            "armor": "armor_default" if cur_costume_idx == 0 else None,
-            "fashion": "armor_s4" if cur_costume_idx == 1 else None,
-            "helm": "helm_starter",
-        }
+        equipped_map = inventory.equipment.equipped_slots
         for slot_name, pos in equip_slots_cfg.items():
             s_rect = self._to_screen_rect(pos[0], pos[1], 60, 60)
+            hitboxes[f"bag_equip_{slot_name}"] = ContentHitbox(self._logical_rect(pos[0], pos[1], 60, 60), tag=f"bag_equip_{slot_name}")
             eq_id = equipped_map.get(slot_name)
             if eq_id:
-                self._draw_equip_icon(surface, eq_id, s_rect, font=f_tiny)
-                if s_rect.collidepoint(mouse_pos):
-                    it = ITEM_CATALOG[eq_id]
-                    tooltip_data = (
-                        f"[已装备] {it.name}",
-                        [it.description],
-                        QUALITY_COLORS.get(it.quality, (255, 220, 120)),
-                    )
+                self._draw_equip_icon(surface, eq_id, s_rect, font=f_tiny, ui_scale=s)
+                if slot_name == EQUIPMENT_SLOT_NAMES[inventory.equipment.active_weapon_slot]:
+                    pygame.draw.rect(surface, (255, 239, 143), s_rect, max(1, round(s)), border_radius=round(4 * s))
+                if s_rect.collidepoint(phys_mpos):
+                    tooltip_data = self._item_tooltip(eq_id, f"{EQUIPMENT_SLOT_LABELS[slot_name]} · 点击打开操作")
+            elif s_rect.collidepoint(phys_mpos):
+                tooltip_data = (EQUIPMENT_SLOT_LABELS[slot_name], ["未装备"], (230, 220, 200))
 
         # Level gold digits inside LV. box, character title, stats, EXP bar & currencies
         lvl = int(getattr(player, "level", 1))
-        lx, ly = manifest.get("level_digits_pos", [206, 120])
+        lx, ly = manifest.get("level_digits_pos", [204.8, 119.95])
         l_rect = self._to_screen_rect(lx, ly, 45, 32)
         lvl_digits = ASSETS.sheets.get("level_digits", [])
         if len(lvl_digits) >= 10:
-            dx_off = 0
-            for ch in str(lvl):
+            origins = manifest.get("level_digit_origins", [[210.15, 119.45], [234.15, 119.45]])
+            bounds = manifest.get("level_digit_bounds", [-5.35, 0.5, 23.4, 31.25])
+            for index, ch in enumerate(str(lvl)[:2]):
                 if ch.isdigit():
                     glyph = lvl_digits[int(ch)]
-                    gw = max(1, round(glyph.get_width() * 0.85))
-                    gh = max(1, round(glyph.get_height() * 0.85))
-                    surface.blit(pygame.transform.smoothscale(glyph, (gw, gh)), (l_rect.x + dx_off, l_rect.y))
-                    dx_off += gw - 2
+                    gw = max(1, round(glyph.get_width() * self.scale))
+                    gh = max(1, round(glyph.get_height() * self.scale))
+                    pos = self._to_screen_rect(origins[index][0] + bounds[0], origins[index][1] + bounds[1], 25, 33)
+                    surface.blit(scale_surface_cached(glyph, (gw, gh)), pos.topleft)
         else:
             _safe_crisp_text(surface, str(lvl), f_mid, l_rect.topleft, (255, 224, 110))
-        _safe_crisp_text(surface, "见习勇者", f_small, self._to_screen_rect(305, 118, 120, 20).topleft, (255, 236, 195))
-        costume_label = "冥王礼装" if cur_costume_idx == 1 else "见习剑士"
-        _safe_crisp_text(surface, costume_label, f_small, self._to_screen_rect(305, 139, 120, 18).topleft, (215, 200, 165))
 
         exp_x, exp_y = manifest.get("exp_pos", [168, 521])
         exp_w, exp_h = manifest.get("exp_size", [238, 15])
@@ -1752,69 +2079,60 @@ class InventoryBagModal:
         exp_fill = ASSETS.surfaces.get("bag/exp_gloss") or ASSETS.surfaces.get("bag/exp_fill")
         if exp_fill is not None and exp_pct > 0:
             if self._bag_exp_scaled_cache is None or self._bag_exp_scaled_cache[0] != exp_rect.size:
-                self._bag_exp_scaled_cache = (exp_rect.size, pygame.transform.smoothscale(exp_fill, exp_rect.size))
+                self._bag_exp_scaled_cache = (exp_rect.size, upscale_surface_crisp(exp_fill, exp_rect.size))
             ex_scaled = self._bag_exp_scaled_cache[1]
             surface.blit(ex_scaled, exp_rect.topleft, pygame.Rect(0, 0, max(1, round(exp_rect.w * exp_pct)), exp_rect.h))
         elif exp_pct > 0:
             pygame.draw.rect(surface, (80, 205, 115), (exp_rect.x, exp_rect.y, max(1, round(exp_rect.w * exp_pct)), exp_rect.h))
 
-        sp = manifest.get("stat_positions", {})
-        cur_wep_item = ITEM_CATALOG[equipped_weapon_id]
-        stats_render = [
-            ("hp", f"{_fmt_stat_val(getattr(player, 'hp', 0))}/{_fmt_stat_val(getattr(player, 'max_hp', 0))}", (255, 165, 165)),
-            ("mp", f"{_fmt_stat_val(getattr(player, 'mp', 0))}/{_fmt_stat_val(getattr(player, 'max_mp', 0))}", (155, 215, 255)),
-            ("atk", f"{20 + lvl * 4 + cur_wep_item.atk_bonus}", (255, 225, 145)),
-            ("def", f"{8 + lvl * 2 + (12 if cur_costume_idx == 1 else 4)}", (225, 225, 215)),
-            ("crit", f"{12 + (5 if cur_weapon_idx in (1, 4) else 0)}%", (255, 205, 120)),
-            ("dodge", "8%", (185, 240, 195)),
-            ("mk", f"{lvl * 3}", (225, 185, 255)),
-            ("pm", f"{lvl * 2}", (190, 220, 255)),
-            ("gold", f"{inventory.gold}", (255, 220, 95)),
-            ("voucher", f"{inventory.vouchers}", (145, 225, 255)),
-            ("kills", f"{inventory.kill_count}", (255, 180, 120)),
-        ]
-        for key, val_str, col in stats_render:
-            if key in sp:
-                pt = self._to_screen_rect(sp[key][0], sp[key][1], 80, 18)
-                _safe_crisp_text(surface, val_str, f_tiny, pt.topleft, col)
-        _safe_crisp_text(surface, f"{xp}/{next_xp}", f_tiny, exp_rect.center, (255, 255, 245), centered=True)
+        # BagItemsShow.show1P uses max HP/MP and live equipped attributes.
+        stats = {
+            "hp": str(int(getattr(player, "max_hp", 0))),
+            "mp": str(int(getattr(player, "max_mp", 0))),
+            "atk": str(int(getattr(player, "attack_power", 17))),
+            "def": str(int(getattr(player, "defense", 0))),
+            "crit": f"{(max(0, getattr(player, 'crit_rating', 0)) / 70) ** 0.8:.1f}%",
+            "dodge": f"{(max(0, getattr(player, 'dodge_rating', 0)) / 100) ** 0.8:.1f}%",
+            "mk": str(int(getattr(player, "magic_resist", 0))),
+            "pm": str(int(getattr(player, "magic_attack", 0))),
+            "gold": str(inventory.gold), "voucher": str(inventory.vouchers),
+            "kills": str(inventory.kill_count), "exp_txt": f"{xp} / {next_xp}",
+            "name": str(getattr(player, "name", "见习勇者")),
+            "profession": str(getattr(player, "profession", "新手")),
+        }
+        for key, field in manifest.get("stat_fields", {}).items():
+            if key in stats:
+                self._draw_field(surface, field, stats[key])
 
         # Right 4x6 = 24 Bag Grid Slots (s1_0..s1_23)
         ox, oy = manifest.get("grid_origin", [506, 104])
         dx, dy = manifest.get("grid_step", [77, 75])
         sw_native, sh_native = manifest.get("slot_size", [60, 60])
         items = inventory.items_for_tab(self.active_tab)
-        if not items:
+        if not any(items):
             empty_rect = self._to_screen_rect(506, 250, 300, 48)
             _safe_crisp_text(surface, "暂无物品", f_mid, empty_rect.center, (188, 152, 118), centered=True)
 
         for idx in range(24):
             row, col = divmod(idx, 4)
-            s_rect = self._to_screen_rect(ox + col * dx, oy + row * dy, sw_native, sh_native)
-            hitboxes[f"bag_slot_{idx}"] = ContentHitbox(s_rect, border_radius=6, tag=f"bag_slot_{idx}")
-            hovered = s_rect.collidepoint(mouse_pos)
+            positions = manifest.get("grid_positions", [])
+            gx, gy = positions[idx] if positions else (ox + col * dx, oy + row * dy)
+            s_rect = self._to_screen_rect(gx, gy, sw_native, sh_native)
+            hitboxes[f"bag_slot_{idx}"] = ContentHitbox(self._logical_rect(gx, gy, sw_native, sh_native), border_radius=4, tag=f"bag_slot_{idx}")
+            hovered = s_rect.collidepoint(phys_mpos)
             item_id = items[idx] if idx < len(items) else None
 
             if item_id:
                 item = ITEM_CATALOG[item_id]
-                is_equipped = (
-                    (item.weapon_index is not None and item.weapon_index == cur_weapon_idx)
-                    or (item.costume_index is not None and item.costume_index == cur_costume_idx)
-                )
-                if is_equipped:
-                    pygame.draw.rect(surface, (255, 210, 75), s_rect, 3, border_radius=6)
-                    pygame.draw.rect(surface, (255, 242, 160), s_rect.inflate(-5, -5), 1, border_radius=4)
-                elif self.selected_item_id == item_id:
-                    pygame.draw.rect(surface, (255, 235, 160), s_rect, 3, border_radius=6)
+                if self.selected_item_id == item_id:
+                    pygame.draw.rect(surface, (255, 235, 160), s_rect, max(2, round(3 * s)), border_radius=round(6 * s))
                 elif hovered:
-                    pygame.draw.rect(surface, (255, 245, 200), s_rect, 2, border_radius=6)
+                    pygame.draw.rect(surface, (255, 245, 200), s_rect, max(1, round(2 * s)), border_radius=round(6 * s))
 
                 badge = ""
                 badge_col = (120, 240, 145)
                 dimmed = False
-                if is_equipped:
-                    badge = "已装备"
-                elif item.category == "consumable":
+                if item.category == "consumable":
                     cnt = inventory.get_count(item_id)
                     slot_bind = (
                         f"[{inventory.quick_slots.index(item_id) + 1}]"
@@ -1824,7 +2142,7 @@ class InventoryBagModal:
                     badge = f"{slot_bind} x{cnt}".strip()
                     dimmed = cnt <= 0
                     badge_col = (255, 235, 150) if not dimmed else (188, 176, 160)
-                elif inventory.get_count(item_id) > 1:
+                elif item.category != "equip" and inventory.get_count(item_id) > 1:
                     badge = f"x{inventory.get_count(item_id)}"
                     badge_col = (230, 230, 230)
 
@@ -1836,35 +2154,33 @@ class InventoryBagModal:
                     badge_color=badge_col,
                     font=f_tiny,
                     dimmed=dimmed,
+                    ui_scale=s,
                 )
 
                 if hovered:
                     action_hint = (
-                        "左键点击穿戴"
+                        "点击打开装备操作"
                         if item.category == "equip"
                         else ("左键使用  |  右键切换快捷栏 [1/2/3]" if item.category == "consumable" else "背包物品")
                     )
-                    tooltip_data = (
-                        item.name,
-                        [item.description, action_hint],
-                        QUALITY_COLORS.get(item.quality, (255, 220, 120)),
-                    )
+                    tooltip_data = self._item_tooltip(item_id, action_hint)
             elif hovered:
-                pygame.draw.rect(surface, (180, 145, 95), s_rect, 1, border_radius=6)
+                pygame.draw.rect(surface, (180, 145, 95), s_rect, max(1, round(s)), border_radius=round(6 * s))
 
-        # Helpful bottom-right guidance inside panel
-        hint_pos = self._to_screen_rect(504, 572, 315, 20)
+        hint_pos = self._to_screen_rect(504, 564, 315, 16)
         _safe_crisp_text(
             surface,
-            "左键: 穿戴/使用 | 右键药水: 绑快捷键1-3 | [B/Esc]关闭",
+            "点击装备操作 · 右键药水绑定 · B/Esc关闭",
             f_tiny,
             hint_pos.topleft,
             (235, 212, 165),
         )
 
-        if tooltip_data is not None:
+        if self.context_menu:
+            self._draw_context_menu(surface, inventory, hitboxes, mouse_pos)
+        elif tooltip_data is not None:
             title, lines, col = tooltip_data
-            draw_tooltip(surface, mouse_pos, title, lines, fonts, col)
+            draw_tooltip(surface, phys_mpos, title, lines, fonts, col, ui_scale=s)
 
     def handle_click(
         self,
@@ -1883,6 +2199,7 @@ class InventoryBagModal:
         close_rect = hitboxes.get("bag_close")
         if button == 1 and close_rect and close_rect.collidepoint(pos):
             self.is_open = False
+            self.context_menu = None
             return "closed"
 
         for t_idx in range(len(TAB_NAMES)):
@@ -1890,42 +2207,71 @@ class InventoryBagModal:
             if button == 1 and t_rect and t_rect.collidepoint(pos):
                 self.active_tab = t_idx
                 self.selected_item_id = None
+                self.context_menu = None
                 return "tab_changed"
+
+        if self.context_menu:
+            kind, source, _anchor = self.context_menu
+            current_item = (inventory.equipment.bag_slots[int(source)] if kind == "bag"
+                            else inventory.equipment.equipped_slots.get(str(source)))
+            self.context_menu = None
+            if current_item != self.selected_item_id:
+                return "menu_closed"
+            for key, (action, source, target) in self._menu_actions.items():
+                rect = hitboxes.get(key)
+                if button != 1 or rect is None or not rect.collidepoint(pos):
+                    continue
+                if action == "cancel":
+                    return "menu_closed"
+                if action == "switch_weapon":
+                    item_id = inventory.switch_weapon(player)
+                    if show_toast and item_id:
+                        show_toast(f"已切换使用 {ITEM_CATALOG[item_id].name}")
+                    return f"switched:{item_id}"
+                result = inventory.equipment_action(action, source, player, target_slot=target)
+                if result.ok:
+                    self.selected_item_id = None
+                    if show_toast:
+                        verb = "已装备" if action == "equip" else "已卸下"
+                        show_toast(f"{verb} {ITEM_CATALOG[result.item_id].name}")
+                    return f"{result.code}:{result.item_id}"
+                if show_toast:
+                    messages = {
+                        "level_required": "等级不足，无法穿戴这件装备",
+                        "bag_full": "装备背包已满，无法卸下",
+                        "weapon_required": "武器不能直接卸下，请用其他武器替换",
+                        "wrong_slot": "这件装备不能放入该位置",
+                    }
+                    show_toast(messages.get(result.code, "装备状态已变化，请重新选择"))
+                return f"blocked:{result.code}"
+            return "menu_closed"
+
+        for slot_name, item_id in inventory.equipment.equipped_slots.items():
+            rect = hitboxes.get(f"bag_equip_{slot_name}")
+            if rect is not None and rect.collidepoint(pos):
+                if not item_id:
+                    return "empty_slot"
+                self.selected_item_id = item_id
+                if button == 1:
+                    self.context_menu = ("equipped", slot_name, pos)
+                    return f"menu:{item_id}"
+                return f"selected:{item_id}"
 
         items = inventory.items_for_tab(self.active_tab)
         for idx in range(24):
             s_rect = hitboxes.get(f"bag_slot_{idx}")
             if not s_rect or not s_rect.collidepoint(pos):
                 continue
-            if idx >= len(items):
+            if idx >= len(items) or items[idx] is None:
+                self.selected_item_id = None
                 return "empty_slot"
             item_id = items[idx]
             item = ITEM_CATALOG[item_id]
             self.selected_item_id = item_id
 
             if item.category == "equip" and button == 1:
-                visual = getattr(player, "visual", None)
-                if item.weapon_index is not None and visual is not None:
-                    if getattr(visual, "use_cache", False):
-                        visual.weapon_index = item.weapon_index
-                        visual._set_active_combo(visual.costume_index, visual.weapon_index)
-                    elif hasattr(visual, "_load_weapon"):
-                        visual._load_weapon(item.weapon_index)
-                    if show_toast:
-                        show_toast(f"已装备武器: {item.name}")
-                    return f"equipped:{item_id}"
-                if item.costume_index is not None and visual is not None:
-                    if hasattr(visual, "switch_costume"):
-                        visual.switch_costume(item.costume_index)
-                    elif getattr(visual, "use_cache", False):
-                        visual.costume_index = item.costume_index
-                        visual._set_active_combo(visual.costume_index, visual.weapon_index)
-                    else:
-                        visual.costume_index = item.costume_index
-                    if show_toast:
-                        show_toast(f"已穿戴时装: {item.name}")
-                    return f"equipped:{item_id}"
-                return f"selected:{item_id}"
+                self.context_menu = ("bag", idx, pos)
+                return f"menu:{item_id}"
 
             if item.category == "consumable":
                 if button == 3:

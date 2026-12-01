@@ -4,7 +4,7 @@ import pygame
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 pygame.init()
-pygame.display.set_mode((960, 540))
+pygame.display.set_mode((940, 580))
 
 from main import Game, Player, OriginalCharacterVisual
 

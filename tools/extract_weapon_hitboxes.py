@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -65,7 +66,36 @@ def transformed_bounds(bounds, matrix):
     )
 
 
-def extract(xml_path: Path, output: Path = OUTPUT) -> dict:
+def read_export_registration(svg_path: Path, canvas_size: tuple[int, int]) -> dict:
+    """Recover the exported PNG root from FFDec's actual sprite bounds.
+
+    Recursively transforming child bounding rectangles can overestimate a
+    rotated or masked sprite's union. For gold11 that moved the inferred root
+    by 111 px. FFDec's SVG exporter gives its actual union and root transform;
+    account only for the PNG export's symmetric filter/antialiasing padding.
+    """
+    svg = ET.parse(svg_path).getroot()
+    group = svg.find("{http://www.w3.org/2000/svg}g")
+    transform = group.get("transform", "") if group is not None else ""
+    match = re.fullmatch(r"matrix\(([^)]+)\)", transform)
+    if match is None:
+        raise ValueError(f"Missing FFDec root matrix: {svg_path}")
+    matrix = [float(value) for value in re.split(r"[,\s]+", match.group(1).strip())]
+    if len(matrix) != 6 or matrix[:4] != [1.0, 0.0, 0.0, 1.0]:
+        raise ValueError(f"Expected an unscaled FFDec sprite export: {svg_path}")
+    size = [float(svg.attrib[key].removesuffix("px")) for key in ("width", "height")]
+    padding = [(canvas_size[index] - size[index]) / 2 for index in range(2)]
+    if any(value < 0 for value in padding):
+        raise ValueError(f"SVG bounds exceed the matching PNG canvas: {svg_path}")
+    return {
+        "root_origin": [round(matrix[index + 4] + padding[index], 3) for index in range(2)],
+        "svg_size": size,
+        "svg_root_translation": matrix[4:],
+        "png_padding": [round(value, 3) for value in padding],
+    }
+
+
+def extract(xml_path: Path, output: Path = OUTPUT, *, svg_directory: Path) -> dict:
     document = ET.parse(xml_path).getroot()
     definitions = {}
     for tag in document.iter():
@@ -122,6 +152,7 @@ def extract(xml_path: Path, output: Path = OUTPUT) -> dict:
     result = {
         "source": "yzzr_all_swf/WuQi_X0_v1905.swf",
         "units": "exported frame pixels",
+        "registration_source": "FFDec sprite SVG root transform plus symmetric PNG filter padding",
         "sprites": {},
     }
     hit_shape_bounds = symbol_bounds(HIT_CLASS_ID)
@@ -136,11 +167,11 @@ def extract(xml_path: Path, output: Path = OUTPUT) -> dict:
         if png_header[:8] != b"\x89PNG\r\n\x1a\n":
             raise ValueError(f"Invalid PNG: {source_dir / '25.png'}")
         canvas_w, canvas_h = struct.unpack(">II", png_header[16:24])
-        root_bounds = symbol_bounds(str(sprite_id))
-        # FFDec pads exported frames symmetrically for filters and antialiasing.
-        pad_x = (canvas_w - (root_bounds[2] - root_bounds[0]) / 20) / 2
-        pad_y = (canvas_h - (root_bounds[3] - root_bounds[1]) / 20) / 2
-        origin = [pad_x - root_bounds[0] / 20, pad_y - root_bounds[1] / 20]
+        svg_files = list(svg_directory.glob(f"**/DefineSprite_{sprite_id}_*/25.svg"))
+        if len(svg_files) != 1:
+            raise ValueError(f"Expected one frame-25 SVG for sprite {sprite_id} in {svg_directory}")
+        registration = read_export_registration(svg_files[0], (canvas_w, canvas_h))
+        origin = registration["root_origin"]
 
         frame_data = {}
         additive_frames = []
@@ -174,6 +205,7 @@ def extract(xml_path: Path, output: Path = OUTPUT) -> dict:
         result["sprites"][str(sprite_id)] = {
             "canvas_size": [canvas_w, canvas_h],
             "root_origin": [round(origin[0], 3), round(origin[1], 3)],
+            "export_registration": {key: value for key, value in registration.items() if key != "root_origin"},
             "frame_count": int(sprite.attrib["frameCount"]),
             "active_frames": frame_data,
             "additive_frames": additive_frames,
@@ -189,12 +221,12 @@ def main():
     parser.add_argument("--swf", type=Path, default=DEFAULT_SWF)
     parser.add_argument("--ffdec", type=Path)
     parser.add_argument("--xml", type=Path, help="Use a previously exported SWF XML file")
+    parser.add_argument("--svg-directory", type=Path, help="Reuse FFDec sprite SVG exports containing frame 25")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
 
-    if args.xml:
-        result = extract(args.xml, args.output)
-    else:
+    cli = args.ffdec
+    if not args.xml or not args.svg_directory:
         cli = args.ffdec or shutil.which("ffdec-cli.exe") or shutil.which("ffdec")
         if cli is None:
             local_cli = Path(os.environ.get("TEMP", tempfile.gettempdir())) / "ffdec_26.5.0" / "ffdec-cli.exe"
@@ -202,10 +234,20 @@ def main():
                 cli = local_cli
         if cli is None:
             parser.error("FFDec not found; pass --ffdec path/to/ffdec-cli.exe")
-        with tempfile.TemporaryDirectory(prefix="weapon-hitboxes-") as temp_dir:
-            xml_path = Path(temp_dir) / "weapon.xml"
+    with tempfile.TemporaryDirectory(prefix="weapon-hitboxes-") as temp_dir:
+        xml_path = args.xml or Path(temp_dir) / "weapon.xml"
+        svg_directory = args.svg_directory or Path(temp_dir) / "svg"
+        if not args.xml:
             subprocess.run([str(cli), "-swf2xml", str(args.swf), str(xml_path)], check=True)
-            result = extract(xml_path, args.output)
+        if not args.svg_directory:
+            # Prefix each frame selection explicitly: FFDec 26.5 has a bug
+            # in sprite export when the selection uses the `all:` prefix.
+            subprocess.run([
+                str(cli), "-selectid", ",".join(map(str, ROOT_SPRITES)),
+                "-select", ",".join(f"{sprite_id}:25" for sprite_id in ROOT_SPRITES),
+                "-format", "sprite:svg", "-export", "sprite", str(svg_directory), str(args.swf),
+            ], check=True)
+        result = extract(xml_path, args.output, svg_directory=svg_directory)
     total = sum(len(data["active_frames"]) for data in result["sprites"].values())
     print(f"Extracted {total} active hitbox frame entries to {args.output}")
 

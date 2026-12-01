@@ -13,6 +13,7 @@ from monster_system import (
     GROUND_Y,
     MonsterVisual,
     MigratedEnemy,
+    Platform,
     load_monster_databases,
     original_run_power_steps,
 )
@@ -110,6 +111,64 @@ class MonsterMigrationTests(unittest.TestCase):
         total_x = sum(step[0] for step in steps)
         self.assertAlmostEqual(total_x, 150.0, delta=0.5)
 
+    def test_horizontal_run_hit_stays_grounded_while_crossing_slope(self):
+        """A launch-free run hit changes x only, matching original MoveRun."""
+        slope = Platform(
+            pygame.Rect(0, 462, 1600, 161),
+            is_one_way=False,
+            slope_points=((0, 523), (600, 523), (680, 504.3), (720, 493.7), (760, 483.1), (800, 472.6), (1600, 460.2)),
+        )
+        enemy = MigratedEnemy(590, kind=0, name="小蛇", max_hp=45, speed=0)
+        enemy.current_platform = slope
+        enemy.y = slope.surface_y(enemy.x + enemy.w / 2.0) - enemy.h
+        enemy.rect.y = round(enemy.y)
+        enemy.airborne = False
+        initial_y = enemy.y
+
+        enemy.take_hit(
+            1,
+            source_x=400,
+            launch_speed=0,
+            stun_duration=0.3,
+            knockback=120,
+            motion_duration=6,
+            attacker_facing=1,
+        )
+        player = FakePlayer(x=100)
+        for _ in range(6):
+            enemy.update(1.0 / 30.0, player, [slope])
+
+        self.assertFalse(enemy.airborne)
+        self.assertAlmostEqual(enemy.y, initial_y, delta=1.0)
+
+    def test_tutorial_run_hit_stops_at_solid_step_instead_of_jumping_up(self):
+        """The tutorial's raised step blocks horizontal runPower at its wall."""
+        left = Platform(pygame.Rect(0, 516, 791, 120), is_one_way=False)
+        right = Platform(pygame.Rect(790, 444, 810, 160), is_one_way=False)
+        enemy = MigratedEnemy(730, kind=1, name="教学怪3 (敏捷靶怪)", max_hp=70, speed=0, ground_y=516)
+        enemy.current_platform = left
+        enemy.y = left.surface_y(enemy.x + enemy.w / 2.0) - enemy.h
+        enemy.rect.y = round(enemy.y)
+        enemy.airborne = False
+        initial_y = enemy.y
+
+        enemy.take_hit(
+            1,
+            source_x=500,
+            launch_speed=0,
+            stun_duration=0.3,
+            knockback=120,
+            motion_duration=6,
+            attacker_facing=1,
+        )
+        player = FakePlayer(x=100)
+        for _ in range(6):
+            enemy.update(1.0 / 30.0, player, [left, right])
+
+        self.assertFalse(enemy.airborne)
+        self.assertAlmostEqual(enemy.y, initial_y, delta=1.0)
+        self.assertLessEqual(enemy.rect.right, right.rect.left)
+
     def test_take_hit_applies_damage_knockback_and_ground_slam(self):
         enemy = MigratedEnemy(250, kind=1, max_hp=500)
         initial_hp = enemy.hp
@@ -193,6 +252,26 @@ class MonsterMigrationTests(unittest.TestCase):
         self.assertIsNotNone(boss_surf)
         # Boss should be larger than minion snake
         self.assertGreater(boss_surf.get_width(), surf.get_width())
+
+        # Verify all parsed Enemy1.swf and Enemy2_v2.swf sprites and timelines
+        for m_name, expected_id, min_frames, expected_key in (
+            ("小蛇", 1, 81, "snake"),
+            ("独眼怪", 2, 79, "cyclops"),
+            ("BOSS眼镜蛇", 3, 110, "boss_snake"),
+            ("雨伞怪", 4, 78, "umbrella"),
+            ("独眼怪2", 5, 77, "cyclops2"),
+            ("Boss长脖怪", 6, 145, "boss_longneck"),
+            ("长脖怪图腾", 100, 95, "longneck_totem"),
+        ):
+            ent = MigratedEnemy(300, kind=2 if "BOSS" in m_name or "Boss" in m_name else 0, name=m_name)
+            self.assertEqual(ent.monster_id, expected_id)
+            self.assertEqual(ent.visual.sprite_key, expected_key)
+            self.assertGreaterEqual(len(ent.visual.sprites), min_frames)
+            self.assertIn("站立", ent.visual.timeline)
+            self.assertIn("攻击1", ent.visual.timeline)
+            self.assertIn("死亡", ent.visual.timeline)
+            self.assertIsNotNone(ent.visual.get_surface(facing=-1))
+            self.assertIsNotNone(ent.visual.get_surface(facing=1))
 
     def test_hit_flash_silhouette_masks_transparent_background(self):
         snake = MigratedEnemy(200, kind=0, name="小蛇")

@@ -14,6 +14,13 @@ from pathlib import Path
 from typing import Sequence
 
 import pygame
+from hidpi import (
+    enable_windows_dpi_awareness,
+    get_scaled_cjk_font,
+    scale_point,
+    scale_rect,
+    scale_surface_cached,
+)
 from ui_hitbox import ContentHitbox
 
 STAGE_SIZE = (940, 580)
@@ -37,21 +44,9 @@ NEW_SAVE_TITLE = SPRITE_DIR / (
 ) / "1.png"
 
 
-def _enable_windows_dpi_awareness() -> None:
+def _enable_windows_dpi_awareness() -> float:
     """Ensure Windows desktop compositor does not blur-stretch the window on high-DPI displays."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # Per-Monitor DPI Aware
-    except Exception:
-        try:
-            import ctypes
-
-            ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
+    return enable_windows_dpi_awareness()
 
 
 def _font(size: int) -> pygame.font.Font:
@@ -61,6 +56,20 @@ def _font(size: int) -> pygame.font.Font:
     if FONT_PATH.is_file():
         return pygame.font.Font(str(FONT_PATH), size)
     return pygame.font.SysFont(("Microsoft YaHei", "SimHei", "Arial"), size)
+
+
+_TEXT_SURFACE_CACHE: dict[tuple, pygame.Surface] = {}
+
+
+def _render_cached(font: pygame.font.Font, value: str, color: tuple[int, int, int]) -> pygame.Surface:
+    key = (id(font), value, color)
+    surf = _TEXT_SURFACE_CACHE.get(key)
+    if surf is None:
+        if len(_TEXT_SURFACE_CACHE) >= 1024:
+            _TEXT_SURFACE_CACHE.clear()
+        surf = font.render(value, True, color)
+        _TEXT_SURFACE_CACHE[key] = surf
+    return surf
 
 
 def _crisp_text(
@@ -75,14 +84,14 @@ def _crisp_text(
 ) -> pygame.Rect:
     """Render anti-aliased text with optional subtle drop-shadow, keeping glyph apertures clear."""
     if shadow is not None:
-        shadow_surf = font.render(value, True, shadow)
+        shadow_surf = _render_cached(font, value, shadow)
         shadow_rect = (
             shadow_surf.get_rect(center=(position[0] + 1, position[1] + 1))
             if centered
             else shadow_surf.get_rect(topleft=(position[0] + 1, position[1] + 1))
         )
         target.blit(shadow_surf, shadow_rect)
-    text = font.render(value, True, color)
+    text = _render_cached(font, value, color)
     rect = text.get_rect(center=position) if centered else text.get_rect(topleft=position)
     target.blit(text, rect)
     return rect
@@ -98,9 +107,9 @@ def _outlined_text(
     centered: bool = False,
     outline: tuple[int, int, int] = (22, 14, 10),
 ) -> pygame.Rect:
-    text = font.render(value, True, color)
+    text = _render_cached(font, value, color)
     rect = text.get_rect(center=position) if centered else text.get_rect(topleft=position)
-    stroke = font.render(value, True, outline)
+    stroke = _render_cached(font, value, outline)
     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         target.blit(stroke, rect.move(dx, dy))
     target.blit(text, rect)
@@ -123,7 +132,7 @@ class StartScreen:
         ("mode_back", 7359, (752, 302)),
     )
     PANEL_RECTS = {
-        7361: pygame.Rect(76, 0, 702, 494),
+        7361: pygame.Rect(76, 0, 702, 520),
         7267: pygame.Rect(126, 24, 688, 514),
         7380: pygame.Rect(123, 22, 694, 526),
     }
@@ -133,17 +142,23 @@ class StartScreen:
         image_dir: Path | None = None,
         *,
         save_entries: Sequence[str] | None = None,
+        render_scale: float = 1.0,
     ) -> None:
         pygame.font.init()
         self.image_dir = image_dir or IMAGE_DIR
-        self.canvas = pygame.Surface(STAGE_SIZE, pygame.SRCALPHA, 32)
+        self.render_scale = 0.0
+        self.canvas = pygame.Surface(STAGE_SIZE)
+        self.fonts: dict[int, pygame.font.Font] = {}
+        self._base_frame_cache: dict[int, pygame.Surface] = {}
+        self._logical_stage_work: pygame.Surface = pygame.Surface(STAGE_SIZE)
+        self.set_render_scale(render_scale)
         self.images: dict[int | str, pygame.Surface] = {}
         self._button_states: dict[
             int,
             tuple[pygame.Surface, pygame.Surface, pygame.Surface, pygame.Rect, pygame.mask.Mask],
         ] = {}
+        self._sprite_frames: dict[tuple[int, int], tuple[tuple[int, int], pygame.Surface]] = {}
         self._current_sprite_frames: dict[int, tuple[int, pygame.Surface]] = {}
-        self.fonts = {size: _font(size) for size in (11, 12, 13, 14)}
         self.menu_mode = "main"
         self.panel: str | None = "updates"
         self.player_mode: str | None = None
@@ -159,6 +174,17 @@ class StartScreen:
             for sprite_id in BACKGROUND_ANIMATIONS
         }
         self._new_save_title: pygame.Surface | None = None
+
+    def set_render_scale(self, scale: float) -> None:
+        """Resize the backing canvas & FreeType fonts to render natively at physical HiDPI resolution."""
+        scale = max(0.5, round(float(scale), 3))
+        if abs(scale - self.render_scale) < 0.005 and self.fonts:
+            return
+        self.render_scale = scale
+        phys_size = (max(1, round(STAGE_SIZE[0] * scale)), max(1, round(STAGE_SIZE[1] * scale)))
+        self.canvas = pygame.Surface(phys_size)
+        self.fonts = {size: get_scaled_cjk_font(size, scale) for size in (11, 12, 13, 14)}
+        self._base_frame_cache.clear()
 
     @staticmethod
     def _normalize_save_entries(entries: Sequence[str] | None) -> tuple[str, ...]:
@@ -216,16 +242,18 @@ class StartScreen:
         return self._button_states[button_id]
 
     def _sprite_frame(self, sprite_id: int, frame: int) -> pygame.Surface:
-        cached = self._current_sprite_frames.get(sprite_id)
-        if cached is None or cached[0] != frame:
+        key = (sprite_id, frame)
+        image = self._sprite_frames.get(key)
+        if image is None:
             path = SPRITE_DIR / f"DefineSprite_{sprite_id}" / f"{frame}.png"
             if not path.is_file():
                 raise FileNotFoundError(f"Original start-screen animation frame is missing: {path}")
             image = pygame.image.load(str(path))
             if pygame.display.get_surface() is not None:
                 image = image.convert_alpha()
-            self._current_sprite_frames[sprite_id] = (frame, image)
-        return self._current_sprite_frames[sprite_id][1]
+            self._sprite_frames[key] = image
+        self._current_sprite_frames[sprite_id] = (frame, image)
+        return image
 
     def _draw_image(
         self,
@@ -235,10 +263,10 @@ class StartScreen:
         hitbox: str | None = None,
     ) -> pygame.Rect:
         rect = pygame.Rect(rect)
-        image = self._image(asset_id)
-        if image.get_size() != rect.size:
-            image = pygame.transform.smoothscale(image, rect.size)
-        self.canvas.blit(image, rect)
+        s = self.render_scale
+        phys_rect = scale_rect(rect, s)
+        image = scale_surface_cached(self._image(asset_id), phys_rect.size)
+        self.canvas.blit(image, phys_rect)
         if hitbox:
             self.hitboxes[hitbox] = rect
         return rect
@@ -249,6 +277,7 @@ class StartScreen:
         button_id: int,
         rect: pygame.Rect | tuple[int, int] | tuple[int, int, int, int],
     ) -> pygame.Rect:
+        s = self.render_scale
         up, over, hittest, local_hitbox, local_mask = self._button_state_set(button_id)
         if len(rect) == 2:
             x, y = rect
@@ -269,7 +298,6 @@ class StartScreen:
                 round(local_hitbox.width * sx),
                 round(local_hitbox.height * sy),
             )
-            # Scale mask if necessary
             scaled_sub = pygame.transform.smoothscale(
                 hittest.subsurface(local_hitbox), (hitbox_rect.width, hitbox_rect.height)
             )
@@ -280,25 +308,26 @@ class StartScreen:
         self._hover_target[name] = hovered
         self._hover_amount.setdefault(name, 0.0)
         amount = self._hover_amount.get(name, 0.0)
-        if up.get_size() != target_rect.size:
-            up = pygame.transform.smoothscale(up, target_rect.size)
-        if over.get_size() != target_rect.size:
-            over = pygame.transform.smoothscale(over, target_rect.size)
-        self.canvas.blit(up, target_rect)
+
+        phys_target = scale_rect(target_rect, s)
+        up_draw = scale_surface_cached(up, phys_target.size)
+        self.canvas.blit(up_draw, phys_target)
         if amount > 0.001:
-            over = over.copy()
-            over.set_alpha(round(255 * min(1.0, amount)))
-            self.canvas.blit(over, target_rect)
-            # Keep the hover indicator aligned with the original hitTest shape.
-            border_surf = pygame.Surface((hitbox.width, hitbox.height), pygame.SRCALPHA)
+            over_draw = scale_surface_cached(over, phys_target.size).copy()
+            over_draw.set_alpha(round(255 * min(1.0, amount)))
+            self.canvas.blit(over_draw, phys_target)
+            phys_hb = scale_rect(hitbox, s)
+            border_surf = pygame.Surface((phys_hb.width, phys_hb.height), pygame.SRCALPHA)
             alpha = round(170 * min(1.0, max(amount, 0.4)))
+            line_w = max(2, round(2 * s))
             if hitbox.mask is not None:
                 outline = hitbox.mask.outline()
                 if len(outline) > 2:
-                    pygame.draw.lines(border_surf, (255, 220, 110, alpha), True, outline, 2)
+                    pts = [(round(px * s), round(py * s)) for px, py in outline]
+                    pygame.draw.lines(border_surf, (255, 220, 110, alpha), True, pts, line_w)
             else:
-                pygame.draw.rect(border_surf, (255, 220, 110, alpha), border_surf.get_rect(), 2, border_radius=6)
-            self.canvas.blit(border_surf, hitbox.topleft)
+                pygame.draw.rect(border_surf, (255, 220, 110, alpha), border_surf.get_rect(), line_w, border_radius=round(6 * s))
+            self.canvas.blit(border_surf, phys_hb.topleft)
         return hitbox
 
     def set_mouse_position(self, position: tuple[int, int] | None) -> None:
@@ -316,34 +345,59 @@ class StartScreen:
             self._hover_amount[name] = 0.0 if amount < 0.005 else amount
 
     def _draw_base(self) -> None:
+        s = self.render_scale
         self.hitboxes.pop("history_updates", None)
-        self.canvas.fill((0, 0, 0, 255))
-        self._draw_image(7089, (0, 0, *STAGE_SIZE))
-        for sprite_id in BACKGROUND_ANIMATIONS:
-            frame_count = self._background_frame_counts[sprite_id]
-            if frame_count:
-                frame = int(self.animation_time * ORIGINAL_FRAME_RATE) % frame_count + 1
-                self.canvas.blit(self._sprite_frame(sprite_id, frame), (0, 0))
-        self._draw_image("reference_title_patch", (0, 0, 207, 125))
+        max_frames = max(self._background_frame_counts.values(), default=1) or 1
+        anim_step = int(self.animation_time * ORIGINAL_FRAME_RATE) % max_frames
+        base_surf = self._base_frame_cache.get(anim_step)
+        if base_surf is None:
+            # Composite 940x580 background + smoke + embers once on an opaque 940x580 surface,
+            # scale to physical size in a single C SIMD pass, then overlay crisp HiDPI title/version/footer.
+            work = self._logical_stage_work
+            work.blit(self._image(7089), (0, 0))
+            for sprite_id in BACKGROUND_ANIMATIONS:
+                frame_count = self._background_frame_counts[sprite_id]
+                if frame_count:
+                    frame = anim_step % frame_count + 1
+                    work.blit(self._sprite_frame(sprite_id, frame), (0, 0))
+            if abs(s - 1.0) < 0.005:
+                base_surf = work.copy()
+            else:
+                base_surf = pygame.transform.smoothscale(work, self.canvas.get_size())
+            if pygame.display.get_surface() is not None:
+                base_surf = base_surf.convert()
+
+            title_rect = scale_rect((0, 0, 207, 125), s)
+            title_img = scale_surface_cached(self._image("reference_title_patch"), title_rect.size)
+            base_surf.blit(title_img, title_rect)
+
+            pygame.draw.rect(base_surf, (0, 0, 0), scale_rect((0, 506, 940, 74), s))
+            footer = (
+                "健康游戏忠告：[抵制不良游戏，拒绝盗版游戏。 注意自我保护，谨防受骗上当。 适度游戏益脑，沉迷游戏伤身。 合理安排时间，享受健康生活。]",
+                "版权声明：【勇者之刃】系列作品已获得版权登记，受法律保护，不得转载，破解，篡改我们的游戏。如果违者一经发现，我司必将对其采取法律措施。",
+                "批准文号:新广出审[2017]4634号 ISBN:978-7-7979-7986-3 文网游备字[2017]M-RPG 0062号",
+                "著作权人:厦门热网科技有限公司 出版单位:四三九九网络股份有限公司",
+            )
+            for index, line in enumerate(footer):
+                _crisp_text(
+                    base_surf, line, self.fonts[13 if index < 2 else 11], scale_point((44, 513 + index * 15), s),
+                    (230, 227, 218), shadow=(0, 0, 0),
+                )
+            self._base_frame_cache[anim_step] = base_surf
+
+        self.canvas.blit(base_surf, (0, 0))
         self._draw_button("age", 7379, (14, 433))
-        version = _outlined_text(
-            self.canvas, "正式版v19.20", self.fonts[13], (850, 2),
+        ver_phys = _outlined_text(
+            self.canvas, "正式版v19.20", self.fonts[13], scale_point((850, 2), s),
             (231, 113, 34), outline=(29, 17, 9),
         )
-        self.hitboxes["version"] = ContentHitbox(version, border_radius=4, tag="version")
-
-        pygame.draw.rect(self.canvas, (0, 0, 0, 238), (0, 506, 940, 74))
-        footer = (
-            "健康游戏忠告：[抵制不良游戏，拒绝盗版游戏。 注意自我保护，谨防受骗上当。 适度游戏益脑，沉迷游戏伤身。 合理安排时间，享受健康生活。]",
-            "版权声明：【勇者之刃】系列作品已获得版权登记，受法律保护，不得转载，破解，篡改我们的游戏。如果违者一经发现，我司必将对其采取法律措施。",
-            "批准文号:新广出审[2017]4634号 ISBN:978-7-7979-7986-3 文网游备字[2017]M-RPG 0062号",
-            "著作权人:厦门热网科技有限公司 出版单位:四三九九网络股份有限公司",
+        ver_logical = pygame.Rect(
+            round(ver_phys.x / s),
+            round(ver_phys.y / s),
+            max(1, round(ver_phys.w / s)),
+            max(1, round(ver_phys.h / s)),
         )
-        for index, line in enumerate(footer):
-            _crisp_text(
-                self.canvas, line, self.fonts[13 if index < 2 else 11], (44, 513 + index * 15),
-                (230, 227, 218), shadow=(0, 0, 0),
-            )
+        self.hitboxes["version"] = ContentHitbox(ver_logical, border_radius=4, tag="version")
 
     def _draw_menu(self) -> None:
         self.hitboxes = {
@@ -358,10 +412,11 @@ class StartScreen:
         self._draw_image(asset_id, self.PANEL_RECTS[asset_id])
 
     def _draw_updates(self) -> None:
+        s = self.render_scale
         self._draw_panel_frame(7361)
         self._draw_button("history_updates", 7374, (130, 378))
         white, yellow = (242, 239, 233), (255, 193, 0)
-        _crisp_text(self.canvas, "勇者之刃【v19.20】版本更新内容：", self.fonts[13], (171, 120), yellow, shadow=(35, 20, 10))
+        _crisp_text(self.canvas, "勇者之刃【v19.20】版本更新内容：", self.fonts[13], scale_point((171, 120), s), yellow, shadow=(35, 20, 10))
         lines = (
             ("1.新增【魔神系统】：宠物觉醒，与主人合体变身魔神，当前开放【冥王龙觉醒】", 144),
             ("  觉醒道具可在三个炼狱中击败boss有小几率获得", 160),
@@ -370,11 +425,12 @@ class StartScreen:
             ("  2.提升了宠物狂牛战士的技能释放频率", 232),
         )
         for line, y in lines:
-            _crisp_text(self.canvas, line, self.fonts[13], (171, y), white, shadow=(35, 20, 10))
-        _crisp_text(self.canvas, "勇者之刃团队 2025.1.24", self.fonts[12], (557, 432), yellow, shadow=(35, 20, 10))
+            _crisp_text(self.canvas, line, self.fonts[13], scale_point((171, y), s), white, shadow=(35, 20, 10))
+        _crisp_text(self.canvas, "勇者之刃团队 2025.1.24", self.fonts[12], scale_point((557, 432), s), yellow, shadow=(35, 20, 10))
         self._draw_button("panel_back", 7299, (334, 393))
 
     def _draw_instructions(self) -> None:
+        s = self.render_scale
         self._draw_panel_frame(7267)
         lines = (
             ("1P 操作说明", (
@@ -395,31 +451,40 @@ class StartScreen:
             )),
         )
         for x, (heading, controls) in zip((172, 477), lines):
-            _crisp_text(self.canvas, heading, self.fonts[13], (x, 142), (255, 193, 0), shadow=(35, 20, 10))
+            _crisp_text(self.canvas, heading, self.fonts[13], scale_point((x, 142), s), (255, 193, 0), shadow=(35, 20, 10))
             for row, line in enumerate(controls):
-                _crisp_text(self.canvas, line, self.fonts[12], (x, 166 + row * 19), (240, 237, 230), shadow=(35, 20, 10))
+                _crisp_text(self.canvas, line, self.fonts[12], scale_point((x, 166 + row * 19), s), (240, 237, 230), shadow=(35, 20, 10))
         self._draw_button("panel_back", 7359, (378, 335))
 
     def _draw_age_notice(self) -> None:
+        s = self.render_scale
         self._draw_panel_frame(7380)
         lines = (
             "适龄提示", "本游戏适合12岁（含）以上玩家娱乐。",
             "请合理安排游戏时间，注意保护个人信息。", "未成年人请在监护人指导下进行游戏。",
         )
         for line, y in zip(lines, (115, 170, 198, 226)):
-            _crisp_text(self.canvas, line, self.fonts[14], (171, y), (242, 239, 233), shadow=(35, 20, 10))
+            _crisp_text(self.canvas, line, self.fonts[14], scale_point((171, y), s), (242, 239, 233), shadow=(35, 20, 10))
         self._draw_button("panel_back", 7299, (388, 380))
 
     def _draw_saves(self) -> None:
+        s = self.render_scale
         panel_rect = pygame.Rect(106, 47, 728, 486)
-        panel = self._image(7385)
+        phys_panel = scale_rect(panel_rect, s)
+        panel_draw = scale_surface_cached(self._image(7385), phys_panel.size)
+        self.canvas.blit(panel_draw, phys_panel)
         if self.panel == "new_save":
-            title = self._new_save_header()
-            panel = panel.copy()
-            pygame.draw.rect(panel, (35, 19, 17, 255), pygame.Rect(218, 4, 292, 86), border_radius=12)
-            title = pygame.transform.smoothscale(title, (282, 30))
-            panel.blit(title, title.get_rect(center=(364, 45)))
-        self.canvas.blit(panel, panel_rect)
+            pygame.draw.rect(
+                self.canvas,
+                (35, 19, 17, 255),
+                scale_rect((106 + 218, 47 + 4, 292, 86), s),
+                border_radius=round(12 * s),
+            )
+            title = scale_surface_cached(
+                self._new_save_header(),
+                (max(1, round(282 * s)), max(1, round(30 * s))),
+            )
+            self.canvas.blit(title, title.get_rect(center=scale_point((106 + 364, 47 + 45), s)))
         self.hitboxes["save_panel"] = ContentHitbox(panel_rect, border_radius=12, tag="save_panel")
         self._draw_button("save_close", 7395, (767, 84))
         row_ys = (188, 282, 375, 468)
@@ -434,21 +499,21 @@ class StartScreen:
                 slot_rect = pygame.Rect(slot_x, slot_cy - 38, slot_w, 76)
                 self.hitboxes[f"slot_{slot}"] = ContentHitbox(slot_rect, border_radius=8, tag=f"slot_{slot}")
                 hovered = self.mouse_position is not None and slot_rect.collidepoint(self.mouse_position)
-                # Visual slot effective area frame
+                phys_slot = scale_rect(slot_rect, s)
                 if hovered:
-                    pygame.draw.rect(self.canvas, (85, 48, 26), slot_rect, border_radius=6)
-                    pygame.draw.rect(self.canvas, (255, 215, 110), slot_rect, 2, border_radius=6)
+                    pygame.draw.rect(self.canvas, (85, 48, 26), phys_slot, border_radius=round(6 * s))
+                    pygame.draw.rect(self.canvas, (255, 215, 110), phys_slot, max(2, round(2 * s)), border_radius=round(6 * s))
                 else:
-                    pygame.draw.rect(self.canvas, (75, 45, 32), slot_rect, 1, border_radius=6)
+                    pygame.draw.rect(self.canvas, (75, 45, 32), phys_slot, max(1, round(s)), border_radius=round(6 * s))
                 text = self.save_entries[slot - 1]
                 lines = tuple(part.strip() for part in text.splitlines() if part.strip()) or ("空存档",)
                 cx = text_xs[column]
                 cy = slot_cy
                 if len(lines) == 1:
-                    _crisp_text(self.canvas, lines[0], self.fonts[13], (cx, cy), (255, 235, 190) if hovered else (228, 222, 211), centered=True, shadow=(20, 15, 10))
+                    _crisp_text(self.canvas, lines[0], self.fonts[13], scale_point((cx, cy), s), (255, 235, 190) if hovered else (228, 222, 211), centered=True, shadow=(20, 15, 10))
                 else:
-                    _crisp_text(self.canvas, lines[0], self.fonts[13], (cx, cy - 9), (255, 240, 200) if hovered else (242, 236, 224), centered=True, shadow=(20, 15, 10))
-                    _crisp_text(self.canvas, lines[1], self.fonts[11], (cx, cy + 10), (240, 220, 170) if hovered else (218, 206, 188), centered=True, shadow=(20, 15, 10))
+                    _crisp_text(self.canvas, lines[0], self.fonts[13], scale_point((cx, cy - 9), s), (255, 240, 200) if hovered else (242, 236, 224), centered=True, shadow=(20, 15, 10))
+                    _crisp_text(self.canvas, lines[1], self.fonts[11], scale_point((cx, cy + 10), s), (240, 220, 170) if hovered else (218, 206, 188), centered=True, shadow=(20, 15, 10))
 
     def draw(self) -> pygame.Surface:
         self._draw_base()
@@ -560,11 +625,12 @@ def run_preview(path: Path) -> None:
 
 
 def run_window() -> None:
-    _enable_windows_dpi_awareness()
+    dpi_scale = _enable_windows_dpi_awareness()
+    default_size = (round(STAGE_SIZE[0] * dpi_scale), round(STAGE_SIZE[1] * dpi_scale))
     pygame.init()
-    window = pygame.display.set_mode(STAGE_SIZE, pygame.RESIZABLE)
-    pygame.display.set_caption("勇者之刃 - 原版开始界面 (1: 原生940×580 | 2: 高清2倍1880×1160 | F: 全屏)")
-    clock, scene, running = pygame.time.Clock(), StartScreen(), True
+    window = pygame.display.set_mode(default_size, pygame.RESIZABLE)
+    pygame.display.set_caption("勇者之刃 - 原版开始界面 (1: 原版窗口尺寸 | 2: 2倍超清1880×1160 | F: 全屏)")
+    clock, scene, running = pygame.time.Clock(), StartScreen(render_scale=dpi_scale), True
     is_fullscreen = False
     while running:
         for event in pygame.event.get():
@@ -583,12 +649,12 @@ def run_window() -> None:
                 if event.key == pygame.K_ESCAPE:
                     if is_fullscreen:
                         is_fullscreen = False
-                        window = pygame.display.set_mode(STAGE_SIZE, pygame.RESIZABLE)
+                        window = pygame.display.set_mode(default_size, pygame.RESIZABLE)
                     elif scene.key_action(event.key) == "quit":
                         running = False
                 elif event.key == pygame.K_1:
                     is_fullscreen = False
-                    window = pygame.display.set_mode(STAGE_SIZE, pygame.RESIZABLE)
+                    window = pygame.display.set_mode(default_size, pygame.RESIZABLE)
                 elif event.key == pygame.K_2:
                     is_fullscreen = False
                     window = pygame.display.set_mode((STAGE_SIZE[0] * 2, STAGE_SIZE[1] * 2), pygame.RESIZABLE)
@@ -597,19 +663,16 @@ def run_window() -> None:
                     if is_fullscreen:
                         window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
                     else:
-                        window = pygame.display.set_mode(STAGE_SIZE, pygame.RESIZABLE)
+                        window = pygame.display.set_mode(default_size, pygame.RESIZABLE)
         delta_seconds = clock.tick(FPS) / 1000.0
-        pointer = _stage_position(pygame.mouse.get_pos(), window.get_size())
-        scene.set_mouse_position(pointer)
-        scene.update(delta_seconds)
-        canvas = scene.draw()
         width, height = window.get_size()
         scale = min(width / STAGE_SIZE[0], height / STAGE_SIZE[1])
-        size = (round(STAGE_SIZE[0] * scale), round(STAGE_SIZE[1] * scale))
-        if size == STAGE_SIZE:
-            rendered = canvas
-        else:
-            rendered = pygame.transform.smoothscale(canvas, size)
+        scene.set_render_scale(scale)
+        pointer = _stage_position(pygame.mouse.get_pos(), (width, height))
+        scene.set_mouse_position(pointer)
+        scene.update(delta_seconds)
+        rendered = scene.draw()
+        size = rendered.get_size()
         window.fill((0, 0, 0))
         window.blit(rendered, ((width - size[0]) // 2, (height - size[1]) // 2))
         pygame.display.flip()

@@ -133,6 +133,50 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         self.assertEqual(game.current_level, 2)
         self.assertEqual(game.current_difficulty, "困难")
 
+    def test_15_stage1_and_stage2_selection_and_submap_transitions(self):
+        game = self.game
+        game.enter_lobby(slot=1)
+        lobby = game.lobby
+        surf = pygame.Surface((WIDTH, HEIGHT))
+
+        # 1. Open map selection and click Stage 1 (落月之原 -> M1) -> click 1-star (普通) -> jump to Level 1
+        lobby.active_modal = "sel_map"
+        lobby.sel_map.open(1)
+        lobby.draw(surf)
+        node1_hb = lobby.hitboxes["stage_node_1"]
+        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=node1_hb.center))
+        self.assertEqual(lobby.sel_map.sub_panel, "nandu")
+        self.assertEqual(lobby.selected_stage, 1)
+
+        lobby.draw(surf)
+        card1_hb = lobby.hitboxes["nandu_card_1"]
+        res1 = lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=card1_hb.center))
+        self.assertEqual(res1, ("start_stage", 1, "普通"))
+        game.start_level(res1[1], res1[2])
+        self.assertEqual(game.game_state, "PLAYING")
+        self.assertEqual(game.current_level, 1)
+        self.assertEqual(game.current_difficulty, "普通")
+        self.assertIn((1, 1), game.submap_surfaces)
+        self.assertIn((1, 3), game.submap_surfaces)
+        self.assertIn((1, 5), game.submap_surfaces)
+
+        # 2. Return to lobby, select Stage 2 via keyboard shortcut '2' and confirm via Enter -> jump to Level 2
+        game.enter_lobby(slot=1)
+        game.handle_key(pygame.K_m)
+        self.assertEqual(lobby.active_modal, "sel_map")
+        game.handle_key(pygame.K_2)
+        self.assertEqual(lobby.sel_map.sub_panel, "nandu")
+        self.assertEqual(lobby.selected_stage, 2)
+        game.handle_key(pygame.K_3)  # Select 3-star (英雄)
+        self.assertEqual(lobby.selected_difficulty, "英雄")
+        game.handle_key(pygame.K_RETURN)
+        self.assertEqual(game.game_state, "PLAYING")
+        self.assertEqual(game.current_level, 2)
+        self.assertEqual(game.current_difficulty, "英雄")
+        self.assertIn((2, 1), game.submap_surfaces)
+        self.assertIn((2, 3), game.submap_surfaces)
+        self.assertIn((2, 5), game.submap_surfaces)
+
     def test_13_sel_map_continent_pages_challenge_and_special_dungeons(self):
         game = self.game
         game.enter_lobby(slot=1)
@@ -218,36 +262,51 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         lobby.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))
         self.assertEqual(lobby.active_modal, "sel_map")
 
-    def test_06_lobby_npcs_removed_and_clean_background(self):
+    def test_06_lobby_npcs_match_original_town_layout(self):
         game = self.game
         game.enter_lobby(slot=1)
         lobby = game.lobby
         surf = pygame.Surface((WIDTH, HEIGHT))
 
-        # Verify all NPCs are removed as required
-        self.assertEqual(len(lobby.npcs), 0)
-        nearest, dist = lobby.get_nearest_npc(1760)
-        self.assertIsNone(nearest)
+        # Map0 restores the original town services and their world positions.
+        self.assertEqual(
+            [npc.id for npc in lobby.npcs],
+            ["skill", "board", "potion", "storage", "chief", "equip"],
+        )
+        self.assertEqual(
+            {npc.id: npc.x for npc in lobby.npcs},
+            {
+                "skill": 335,
+                "board": 690,
+                "potion": 960,
+                "storage": 1335,
+                "chief": 1495,
+                "equip": 2415,
+            },
+        )
+        nearest, dist = lobby.get_nearest_npc(960)
+        self.assertEqual(nearest.id, "potion")
+        self.assertEqual(dist, 0)
 
-        # Pressing J anywhere in town (not near door) does not open any NPC modal
-        game.player.rect.centerx = 1760
+        # Pressing J near a town service opens its original interaction.
+        game.player.rect.centerx = 960
         lobby.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_j))
-        self.assertIsNone(lobby.active_modal)
+        self.assertEqual(lobby.active_modal, "potion")
 
-        # Background is present and town world width is 2600
+        # Background and world width remain those of Map0.
         self.assertIsNotNone(lobby.background)
         self.assertEqual(LOBBY_WORLD_WIDTH, 2600)
 
-    def test_07_lobby_walkable_length_and_no_npc_hitboxes(self):
+    def test_07_lobby_walkable_length_and_npc_hitboxes(self):
         game = self.game
         game.enter_lobby(slot=1)
         lobby = game.lobby
         surf = pygame.Surface((WIDTH, HEIGHT))
         lobby.draw(surf)
 
-        # Verify no NPC hitboxes exist in hitboxes dict
+        # Every visible Map0 service has a content hitbox.
         npc_keys = [k for k in lobby.hitboxes if k.startswith("npc_")]
-        self.assertEqual(len(npc_keys), 0)
+        self.assertEqual(set(npc_keys), {f"npc_{npc.id}" for npc in lobby.npcs if npc.rect.right >= 0 and npc.rect.left <= WIDTH})
 
         # Map select button still exists
         self.assertIn("btn_map_select", lobby.hitboxes)
@@ -318,8 +377,9 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         game.player.rect.x = 400
         game.draw()
         if game.lobby.background:
-            bg_bottom = game.lobby.background.get_at((421, 538))[:3]
-            screen_bottom = game.screen.get_at((421, 538))[:3]
+            # Sample outside the restored original bottom menu at x=351..590.
+            bg_bottom = game.lobby.background.get_at((650, 538))[:3]
+            screen_bottom = game.screen.get_at((650, 538))[:3]
             self.assertEqual(screen_bottom, bg_bottom)
             # Underneath the character's feet at y=510, shadow slightly darkens cobblestone (not solid opaque black)
             bg_foot = game.lobby.background.get_at((426, 511))[:3]

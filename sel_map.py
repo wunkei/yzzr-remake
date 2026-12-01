@@ -7,6 +7,7 @@ from typing import Any
 
 import pygame
 
+from hidpi import get_scaled_cjk_font, upscale_surface_crisp
 from ui_hitbox import ContentHitbox
 
 ROOT = Path(__file__).resolve().parent
@@ -194,7 +195,7 @@ class _SelMapAssetBank:
         ck = (key, (w, h))
         cached = self.scaled_cache.get(ck)
         if cached is None:
-            cached = pygame.transform.smoothscale(surf, (w, h))
+            cached = upscale_surface_crisp(surf, (w, h))
             self.scaled_cache[ck] = cached
         return cached
 
@@ -274,7 +275,7 @@ class OriginalSelMap:
         self.hovered_star = min(max_star, max(1, pref_star))
         self.sub_panel = "nandu"
 
-    def handle_key(self, key: int) -> str | None:
+    def handle_key(self, key: int) -> tuple[str, int, str] | str | None:
         if key == pygame.K_ESCAPE:
             if self.sub_panel is not None:
                 self.sub_panel = None
@@ -292,12 +293,27 @@ class OriginalSelMap:
                     self.page -= 1
                     self.lobby.map_page = self.page
                 return "handled"
+            if key == pygame.K_1 and self.is_stage_unlocked(1):
+                self.open_stage_nandu(1)
+                return "handled"
+            if key == pygame.K_2 and self.is_stage_unlocked(2):
+                self.open_stage_nandu(2)
+                return "handled"
         elif self.sub_panel == "nandu":
             for idx, k_code in enumerate((pygame.K_1, pygame.K_2, pygame.K_3), start=1):
                 if key == k_code and idx <= self.get_unlocked_stars(self.selected_stage):
                     self.hovered_star = idx
                     self.lobby.selected_difficulty = STAR_TO_DIFFICULTY[idx]
                     return "handled"
+            if key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
+                max_stars = self.get_unlocked_stars(self.selected_stage)
+                star = max(1, min(max_stars, int(self.hovered_star or 1)))
+                diff = STAR_TO_DIFFICULTY.get(star, "普通")
+                self.lobby.selected_difficulty = diff
+                stage_to_start = self.selected_stage
+                self.sub_panel = None
+                self.lobby.active_modal = None
+                return ("start_stage", stage_to_start, diff)
         return None
 
     def handle_click(self, pos: tuple[int, int], hitboxes: dict[str, pygame.Rect]) -> tuple[str, int, str] | str | None:
@@ -415,12 +431,17 @@ class OriginalSelMap:
         ASSETS.ensure_loaded()
         scale, ox, oy, vw, vh = self._viewport(surface.get_size())
         map_frame_rect = pygame.Rect(ox, oy, vw, vh)
+        active_fonts = (
+            fonts
+            if abs(scale - 1.0) < 0.02
+            else {sz: get_scaled_cjk_font(sz, scale) for sz in set(fonts.keys()) | {11, 12, 13, 14, 16}}
+        )
 
         # World Map base layer (always visible underneath sub-panels just like Flash SelMap)
         self._draw_world_map(
             surface,
             hitboxes if self.sub_panel is None else {},
-            fonts,
+            active_fonts,
             mouse_pos if self.sub_panel is None else (-9999, -9999),
             scale,
             ox,
@@ -430,9 +451,9 @@ class OriginalSelMap:
 
         # Sub-panel overlay
         if self.sub_panel == "nandu":
-            self._draw_nandu_panel(surface, hitboxes, fonts, mouse_pos, scale, ox, oy, map_frame_rect)
+            self._draw_nandu_panel(surface, hitboxes, active_fonts, mouse_pos, scale, ox, oy, map_frame_rect)
         elif self.sub_panel in ("lianyu", "xingling", "yushen", "anhei_gate"):
-            self._draw_special_panel(self.sub_panel, surface, hitboxes, fonts, mouse_pos, scale, ox, oy, map_frame_rect)
+            self._draw_special_panel(self.sub_panel, surface, hitboxes, active_fonts, mouse_pos, scale, ox, oy, map_frame_rect)
 
     def _draw_world_map(
         self,
@@ -839,30 +860,31 @@ class OriginalSelMap:
         fonts: dict[int, pygame.font.Font],
         bounds: pygame.Rect,
     ) -> None:
+        scale = max(0.5, bounds.width / NATIVE_W)
         f_name = fonts.get(13) or fonts[min(fonts)]
         f_desc = fonts.get(12) or fonts[min(fonts)]
         qual = int(item.get("quality", 1))
         name_col = DROP_QUALITY_COLORS.get(qual, (255, 255, 255))
 
-        box_w = 192
-        pad = 10
+        box_w = round(192 * scale)
+        pad = round(10 * scale)
         desc_lines = _wrap_text(item.get("desc", ""), f_desc, box_w - pad * 2)
-        line_h = f_desc.get_linesize() + 2
-        box_h = max(92, 36 + len(desc_lines) * line_h + pad)
+        line_h = f_desc.get_linesize() + max(2, round(2 * scale))
+        box_h = max(round(92 * scale), round(36 * scale) + len(desc_lines) * line_h + pad)
 
-        tx = slot_rect.right + 8
-        if tx + box_w > bounds.right - 8:
-            tx = slot_rect.left - box_w - 8
-        ty = max(bounds.top + 8, min(bounds.bottom - box_h - 8, slot_rect.bottom - box_h + 12))
+        tx = slot_rect.right + round(8 * scale)
+        if tx + box_w > bounds.right - round(8 * scale):
+            tx = slot_rect.left - box_w - round(8 * scale)
+        ty = max(bounds.top + round(8 * scale), min(bounds.bottom - box_h - round(8 * scale), slot_rect.bottom - box_h + round(12 * scale)))
 
         box_rect = pygame.Rect(tx, ty, box_w, box_h)
         bg = pygame.Surface(box_rect.size, pygame.SRCALPHA)
         bg.fill((12, 14, 18, 238))
         surface.blit(bg, box_rect.topleft)
-        pygame.draw.rect(surface, (90, 225, 235), box_rect, 1)
+        pygame.draw.rect(surface, (90, 225, 235), box_rect, max(1, round(scale)))
 
-        _crisp_text(surface, item["name"], f_name, (box_rect.centerx, box_rect.y + 16), name_col, centered=True)
-        cur_y = box_rect.y + 34
+        _crisp_text(surface, item["name"], f_name, (box_rect.centerx, box_rect.y + round(16 * scale)), name_col, centered=True)
+        cur_y = box_rect.y + round(34 * scale)
         for ln in desc_lines:
             _crisp_text(surface, ln, f_desc, (box_rect.x + pad, cur_y), (222, 226, 232))
             cur_y += line_h

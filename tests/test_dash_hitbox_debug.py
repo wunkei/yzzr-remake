@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pygame
 
-from main import Enemy, Game, Player, original_run_power_steps
+from main import Enemy, Game, OriginalCharacterVisual, Player, original_run_power_steps
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +22,27 @@ class StaticVisual:
 
 
 class DashHitboxDebugTests(unittest.TestCase):
+    def test_run_attack_hitboxes_follow_original_active_frames(self):
+        """The SWF HitXX shape is live on frames 79..87, then disappears."""
+        visual = OriginalCharacterVisual.__new__(OriginalCharacterVisual)
+        visual.anchor_x = 416
+        visual.anchor_y = 219
+        visual.body_origin_x, visual.body_origin_y = json.loads(
+            (ROOT / "python_assets/default_armor_timeline.json").read_text(encoding="utf-8")
+        )["body_registration_point"]
+        visual.action = "跑攻"
+        visual.weapon_hitbox_data = json.loads(
+            (ROOT / "python_assets/weapon_hitboxes.json").read_text(encoding="utf-8")
+        )["sprites"]
+        visual._set_weapon_registration(0)
+
+        active = []
+        for frame in range(79, 90):
+            visual.frame = frame
+            active.append(bool(visual.hitboxes_at(300, 523, 1)))
+
+        self.assertEqual(active, [True] * 9 + [False, False])
+
     def test_run_attack_window_and_travel_match_original_data(self):
         timeline = json.loads(
             (ROOT / "python_assets/player0_timeline.json").read_text(encoding="utf-8")

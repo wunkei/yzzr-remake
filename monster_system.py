@@ -13,7 +13,7 @@ import json
 import math
 import random
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import pygame
 
@@ -21,14 +21,56 @@ import pygame
 class Platform:
     rect: pygame.Rect
     is_one_way: bool = True  # True: one-way jump/drop platform; False: solid obstacle/ground
+    # Optional piecewise-linear top surface.  Points use world coordinates and
+    # are ordered by x: (x0, y0), (x1, y1), ...  A missing profile preserves
+    # the legacy flat-rectangle behaviour.
+    slope_points: tuple[tuple[float, float], ...] | list[tuple[float, float]] | None = None
+    # Optional exact surface evaluator.  This is used for collision paths
+    # extracted from the original SWF when a coarse polyline would change the
+    # landing height by a pixel or more.  The rectangle still supplies the
+    # supported x-range and solid thickness.
+    surface_fn: Callable[[float], float] | None = None
+
+    def covers_x(self, x: float) -> bool:
+        """Whether *x* lies on the platform's supporting top surface."""
+        if self.surface_fn is not None:
+            return self.rect.left <= x <= self.rect.right
+        if self.slope_points:
+            points = self.slope_points
+            return float(points[0][0]) <= float(x) <= float(points[-1][0])
+        return self.rect.left <= x <= self.rect.right
+
+    def surface_y(self, x: float) -> float:
+        """Return the top-surface y at world x, linearly interpolating slopes."""
+        if self.surface_fn is not None:
+            return float(self.surface_fn(float(x)))
+        points = self.slope_points
+        if not points:
+            return float(self.rect.top)
+        if len(points) == 1:
+            return float(points[0][1])
+        x = float(x)
+        if x <= points[0][0]:
+            return float(points[0][1])
+        if x >= points[-1][0]:
+            return float(points[-1][1])
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            if x <= x1:
+                span = float(x1) - float(x0)
+                if abs(span) < 1e-6:
+                    return float(y1)
+                t = (x - float(x0)) / span
+                return float(y0) + (float(y1) - float(y0)) * t
+        return float(points[-1][1])
 
 ROOT = Path(__file__).resolve().parent
 ASSETS_DIR = ROOT / "python_assets"
 MONSTERS_JSON = ASSETS_DIR / "original_monsters.json"
 ATTACKS_JSON = ASSETS_DIR / "original_monster_attacks.json"
+STAGE12_MANIFEST_JSON = ASSETS_DIR / "stage1_stage2_manifest.json"
 
 ANIMATION_FPS = 30
-GROUND_Y = 471
+GROUND_Y = 523
 GRAVITY = 1850
 
 # Original hitbox standards matching Hit.as & SWF DefineSprite
@@ -40,6 +82,21 @@ DEFAULT_ENEMY_HURTSTUN_FRAMES = 100
 # Cache for original monster profiles and attacks
 _MONSTER_DATA_CACHE: dict[str, dict[str, Any]] | None = None
 _MONSTER_ATTACKS_CACHE: dict[str, list[dict[str, Any]]] | None = None
+_STAGE12_ENEMY_MANIFEST_CACHE: dict[str, dict[str, Any]] | None = None
+
+
+def load_stage12_enemy_manifest() -> dict[str, dict[str, Any]]:
+    global _STAGE12_ENEMY_MANIFEST_CACHE
+    if _STAGE12_ENEMY_MANIFEST_CACHE is None:
+        if STAGE12_MANIFEST_JSON.is_file():
+            try:
+                raw = json.loads(STAGE12_MANIFEST_JSON.read_text(encoding="utf-8"))
+                _STAGE12_ENEMY_MANIFEST_CACHE = raw.get("enemies", {})
+            except Exception:
+                _STAGE12_ENEMY_MANIFEST_CACHE = {}
+        else:
+            _STAGE12_ENEMY_MANIFEST_CACHE = {}
+    return _STAGE12_ENEMY_MANIFEST_CACHE
 
 
 def load_monster_databases() -> tuple[dict[str, dict], dict[str, list[dict]]]:
@@ -65,6 +122,8 @@ def find_monster_id_by_name(name: str) -> int | None:
             if str(did) in name:
                 return 9000 + did
     # Specific aliases
+    if "长脖怪图腾" in name or "图腾" in name:
+        return 100
     if "眼镜蛇" in name or "金光蛇王" in name:
         return 3
     if "长脖" in name or "长脖怪" in name or "长脖子女妖" in name:
@@ -120,7 +179,7 @@ DUMMY_TIMELINE = {
 
 
 def load_enemy_sprites(key: Any) -> dict[int, pygame.Surface]:
-    """Loads and scales all 71 frames for a monster sprite set."""
+    """Loads and scales all frames for a monster sprite set."""
     global _SPRITES_CACHE
     if key in _SPRITES_CACHE:
         return _SPRITES_CACHE[key]
@@ -132,8 +191,23 @@ def load_enemy_sprites(key: Any) -> dict[int, pygame.Surface]:
     elif key in ("snake", "小蛇"):
         folder = ASSETS_DIR / "enemies" / "snake"
         scale = 1.0
+    elif key in ("cyclops", "独眼怪"):
+        folder = ASSETS_DIR / "enemies" / "cyclops"
+        scale = 1.0
     elif key in ("boss_snake", "BOSS眼镜蛇", "金光蛇王"):
         folder = ASSETS_DIR / "enemies" / "boss_snake"
+        scale = 1.0
+    elif key in ("umbrella", "雨伞怪"):
+        folder = ASSETS_DIR / "enemies" / "umbrella"
+        scale = 1.0
+    elif key in ("cyclops2", "独眼怪2"):
+        folder = ASSETS_DIR / "enemies" / "cyclops2"
+        scale = 1.0
+    elif key in ("boss_longneck", "Boss长脖怪", "长脖子女妖"):
+        folder = ASSETS_DIR / "enemies" / "boss_longneck"
+        scale = 1.0
+    elif key in ("longneck_totem", "长脖怪图腾"):
+        folder = ASSETS_DIR / "enemies" / "longneck_totem"
         scale = 1.0
     elif key_str.startswith("dummy"):
         folder = ASSETS_DIR / "onboarding" / "enemies" / key_str
@@ -142,9 +216,12 @@ def load_enemy_sprites(key: Any) -> dict[int, pygame.Surface]:
         folder = ASSETS_DIR / "enemies" / key_str
         scale = 1.0
 
+    manifest_meta = load_stage12_enemy_manifest().get(folder.name, {})
+    max_frame = int(manifest_meta.get("frame_count", 71))
+
     frames: dict[int, pygame.Surface] = {}
     if folder.is_dir():
-        for frame_idx in range(1, 72):
+        for frame_idx in range(1, max_frame + 1):
             img_path = folder / f"{frame_idx}.png"
             if img_path.is_file():
                 try:
@@ -179,8 +256,18 @@ class MonsterVisual:
         self.sprite_key = sprite_key
         self.name = name
         self.sprites: dict[int, pygame.Surface] = {}
+        self.flipped_sprites: dict[int, pygame.Surface] = {}
+        self.meta: dict[str, Any] = {}
+        self.timeline: dict[str, tuple[int, int, bool]] = dict(DUMMY_TIMELINE)
+
         if self.sprite_key:
             self.sprites = load_enemy_sprites(self.sprite_key)
+            self.meta = load_stage12_enemy_manifest().get(self.sprite_key, {})
+            if self.meta.get("timeline"):
+                self.timeline = {
+                    k: (int(v[0]), int(v[1]), bool(v[2]))
+                    for k, v in self.meta["timeline"].items()
+                }
         elif self.dummy_id:
             self.sprites = load_dummy_sprites(self.dummy_id)
 
@@ -191,24 +278,26 @@ class MonsterVisual:
         self.anim_fps = 24.0
 
     def play(self, action: str, force: bool = False):
+        if action not in self.timeline and action.startswith("攻击") and "攻击1" in self.timeline:
+            action = "攻击1"
         if action == self.current_action and not force and not self.is_finished:
             return
         self.current_action = action
         self.elapsed_time = 0.0
         self.is_finished = False
-        if action in DUMMY_TIMELINE:
-            start_f, _, _ = DUMMY_TIMELINE[action]
+        if action in self.timeline:
+            start_f, _, _ = self.timeline[action]
             self.current_frame = start_f
         else:
             self.current_frame = 1
 
     def update(self, dt: float):
         self.elapsed_time += dt
-        if self.current_action in DUMMY_TIMELINE:
-            start_f, end_f, loop = DUMMY_TIMELINE[self.current_action]
+        if self.current_action in self.timeline:
+            start_f, end_f, loop = self.timeline[self.current_action]
             frame_offset = int(self.elapsed_time * self.anim_fps)
             if loop:
-                span = end_f - start_f + 1
+                span = max(1, end_f - start_f + 1)
                 self.current_frame = start_f + (frame_offset % span)
             else:
                 target = start_f + frame_offset
@@ -220,13 +309,30 @@ class MonsterVisual:
         else:
             self.current_frame = 1
 
+    def get_draw_offset(self, facing: int, surf_size: tuple[int, int]) -> tuple[int, int]:
+        """Return (dx, dy) relative to monster (centerx, bottom) matching SWF registration origin."""
+        dw, dh = surf_size
+        orig = self.meta.get("origin")
+        if orig and len(orig) == 2:
+            ox, oy = float(orig[0]), float(orig[1])
+            if facing > 0:
+                dx = -round(dw - ox)
+            else:
+                dx = -round(ox)
+            dy = -round(oy)
+            return dx, dy
+        return -dw // 2, -dh
+
     def get_surface(self, facing: int) -> pygame.Surface | None:
         if not self.sprites or self.current_frame not in self.sprites:
             return None
-        surf = self.sprites[self.current_frame]
         if facing > 0:
-            surf = pygame.transform.flip(surf, True, False)
-        return surf
+            flipped = self.flipped_sprites.get(self.current_frame)
+            if flipped is None:
+                flipped = pygame.transform.flip(self.sprites[self.current_frame], True, False)
+                self.flipped_sprites[self.current_frame] = flipped
+            return flipped
+        return self.sprites[self.current_frame]
 
 
 # ---------------------------------------------------------------------------
@@ -310,6 +416,11 @@ class MigratedEnemy:
         self.knockback_index = 0
         self.knockback_clock = 0.0
         self.knockback_direction = 1
+        # Original Enemy.MoveRun keeps a launch-free hit on its current
+        # vertical track while consuming horizontal runPower.  This flag
+        # prevents the slope helper from turning that horizontal hit into an
+        # artificial upward snap.
+        self.horizontal_knockback_grounded = False
 
         # AI Behavior & Multi-Attack System (Enemy.as: attack_Time, attack_TimeNum)
         self.guard_x = data.get("guard_x", 30) if data else 30
@@ -351,10 +462,20 @@ class MigratedEnemy:
                 if str(did) in self.name:
                     dummy_num = did
                     break
-        elif "小蛇" in self.name:
+        elif "小蛇" in self.name or self.monster_id == 1:
             sprite_key = "snake"
-        elif "眼镜蛇" in self.name or "金光蛇王" in self.name:
+        elif "独眼怪2" in self.name or self.monster_id == 5:
+            sprite_key = "cyclops2"
+        elif "独眼怪" in self.name or self.monster_id == 2:
+            sprite_key = "cyclops"
+        elif "眼镜蛇" in self.name or "金光蛇王" in self.name or self.monster_id == 3:
             sprite_key = "boss_snake"
+        elif "雨伞" in self.name or self.monster_id == 4:
+            sprite_key = "umbrella"
+        elif "图腾" in self.name or self.monster_id == 100:
+            sprite_key = "longneck_totem"
+        elif "长脖" in self.name or self.monster_id == 6:
+            sprite_key = "boss_longneck"
         self.visual = MonsterVisual(dummy_id=dummy_num, sprite_key=sprite_key, name=self.name)
 
     def hitbox(self) -> pygame.Rect:
@@ -372,20 +493,37 @@ class MigratedEnemy:
 
     def attack_hitbox(self) -> pygame.Rect | None:
         """Returns attack hitbox on active hit frame."""
-        if self.attack_frame != ENEMY_ATTACK_FRAMES[0]:
+        if self.attack_frame is None:
             return None
-        if self.kind == 2:
-            left, top, width, height = (-20, -round(self.h * 0.9), round(self.w * 0.6), round(self.h * 0.5))
-        else:
-            left, top, width, height = ENEMY_ATTACK_HITBOX
-        if self.facing < 0:
-            left = -left - width
-        return pygame.Rect(
-            self.rect.centerx + left,
-            self.rect.bottom + top,
-            width,
-            height,
-        )
+        if self.attack_frame == ENEMY_ATTACK_FRAMES[0]:
+            if self.kind == 2:
+                left, top, width, height = (-20, -round(self.h * 0.9), round(self.w * 0.6), round(self.h * 0.5))
+            else:
+                left, top, width, height = ENEMY_ATTACK_HITBOX
+            if self.facing < 0:
+                left = -left - width
+            return pygame.Rect(
+                self.rect.centerx + left,
+                self.rect.bottom + top,
+                width,
+                height,
+            )
+        atk_boxes = self.visual.meta.get("attack_hitboxes") if self.visual and hasattr(self.visual, "meta") else None
+        if atk_boxes:
+            box = atk_boxes.get(str(self.attack_frame))
+            if box and len(box) == 4:
+                bx, by, bw, bh = float(box[0]), float(box[1]), float(box[2]), float(box[3])
+                if self.facing > 0:
+                    left = round(-bx - bw)
+                else:
+                    left = round(bx)
+                return pygame.Rect(
+                    self.rect.centerx + left,
+                    self.rect.bottom + round(by),
+                    max(1, round(bw)),
+                    max(1, round(bh)),
+                )
+        return None
 
     def current_action_poise(self) -> float:
         """Returns poise/super-armor value for current state."""
@@ -408,26 +546,57 @@ class MigratedEnemy:
             best_plat = None
             highest_top = 9999.0
             for plat in platforms:
-                if plat.rect.left <= foot_x <= plat.rect.right:
+                if plat.covers_x(foot_x):
+                    surface_y = plat.surface_y(foot_x)
                     if plat.is_one_way:
-                        if prev_bot <= plat.rect.top + 14 and curr_bot >= plat.rect.top - 2:
-                            if plat.rect.top < highest_top:
-                                highest_top = plat.rect.top
+                        if prev_bot <= surface_y + 14 and curr_bot >= surface_y - 2:
+                            if surface_y < highest_top:
+                                highest_top = surface_y
                                 best_plat = plat
                     else:
-                        if curr_bot >= plat.rect.top and prev_bot <= plat.rect.bottom:
-                            if plat.rect.top < highest_top:
-                                highest_top = plat.rect.top
+                        if curr_bot >= surface_y and prev_bot <= surface_y + max(1, plat.rect.height):
+                            if surface_y < highest_top:
+                                highest_top = surface_y
                                 best_plat = plat
             return best_plat
 
         def _get_ground_beneath(foot_x, y_bottom):
-            best_y = 540.0
+            best_y = 580.0
             for plat in platforms:
-                if plat.rect.left <= foot_x <= plat.rect.right:
-                    if plat.rect.top >= y_bottom - 4 and plat.rect.top < best_y:
-                        best_y = float(plat.rect.top)
+                if plat.covers_x(foot_x):
+                    surface_y = plat.surface_y(foot_x)
+                    if surface_y >= y_bottom - 4 and surface_y < best_y:
+                        best_y = float(surface_y)
             return best_y
+
+        def _move_horizontal_with_walls(move_x: float):
+            """Move one runPower slice without crossing a solid platform wall."""
+            if abs(move_x) <= 1e-9:
+                return
+            old_x = self.x
+            candidate_x = old_x + move_x
+            old_left = old_x
+            old_right = old_x + self.w
+            candidate_left = candidate_x
+            candidate_right = candidate_x + self.w
+            body_top = self.y
+            body_bottom = self.y + self.h
+            for plat in platforms:
+                if plat.is_one_way:
+                    continue
+                # A standing enemy may move along its current top surface. A
+                # different solid platform whose side crosses the body is a
+                # retaining wall, matching Enemy.MoveRun's map hit test.
+                wall_overlap = body_bottom > plat.rect.top + 6 and body_top < plat.rect.bottom
+                if not wall_overlap:
+                    continue
+                if move_x > 0 and old_right <= plat.rect.left and candidate_right > plat.rect.left:
+                    candidate_x = float(plat.rect.left - self.w)
+                    break
+                if move_x < 0 and old_left >= plat.rect.right and candidate_left < plat.rect.right:
+                    candidate_x = float(plat.rect.right)
+                    break
+            self.x = candidate_x
 
         # ----------------------------------------------------
         # 1. Death Sequence (frames 53-71 dissolve & crumble)
@@ -460,14 +629,16 @@ class MigratedEnemy:
         # 3. Active Attack Progression
         # ----------------------------------------------------
         if self.attack_frame is not None:
+            act_name = self.state if self.state in self.visual.timeline else "攻击1"
+            start_f, end_f, _ = self.visual.timeline.get(act_name, (ENEMY_ATTACK_FRAMES[0], ENEMY_ATTACK_FRAMES[1], False))
             self.attack_elapsed_frames += dt * ANIMATION_FPS
-            total_attack_frames = ENEMY_ATTACK_FRAMES[1] - ENEMY_ATTACK_FRAMES[0] + 1
+            total_attack_frames = max(1, end_f - start_f + 1)
             if self.attack_elapsed_frames >= total_attack_frames:
                 self.attack_frame = None
                 self.state = "站立"
                 self.visual.play("站立")
             else:
-                self.attack_frame = ENEMY_ATTACK_FRAMES[0] + int(self.attack_elapsed_frames)
+                self.attack_frame = start_f + int(self.attack_elapsed_frames)
 
         # ----------------------------------------------------
         # 4. Knockback & Launch Physics (runPower)
@@ -475,16 +646,36 @@ class MigratedEnemy:
         self.knockback_clock += dt * ANIMATION_FPS
         while self.knockback_clock >= 1 and self.knockback_index < len(self.knockback_steps):
             move_x, move_y = self.knockback_steps[self.knockback_index]
-            self.x += move_x * self.knockback_direction
+            _move_horizontal_with_walls(move_x * self.knockback_direction)
             self.y += move_y
             self.knockback_index += 1
             self.knockback_clock -= 1
             foot_x = self.x + self.w / 2.0
+
+            # The original Enemy.MoveRun handles horizontal runPower with a
+            # separate pixel loop.  A launch-free hit has runY == 0, so that
+            # loop changes x only; it never repositions the enemy to the new
+            # slope height.  Snapping to surface_y here makes a dash hit
+            # visibly jump uphill and diverges from the original behaviour.
+            horizontal_ground_lock = (
+                self.horizontal_knockback_grounded
+                and self.current_platform is not None
+                and self.current_platform.covers_x(foot_x)
+            )
+            if horizontal_ground_lock:
+                self.airborne = False
+                if not self.airborne:
+                    self.vy = 0.0
+                continue
+
             under_y = _get_ground_beneath(foot_x, self.y + self.h)
             if self.y + self.h < under_y - 2:
                 self.airborne = True
             elif not self.airborne:
                 self.y = float(under_y - self.h)
+
+        if self.knockback_index >= len(self.knockback_steps):
+            self.horizontal_knockback_grounded = False
 
         if self.airborne:
             prev_bot = self.y + self.h
@@ -494,12 +685,12 @@ class MigratedEnemy:
             foot_x = self.x + self.w / 2.0
             landed = _get_landing_platform(foot_x, prev_bot, curr_bot, self.vy)
             if landed is not None:
-                self.y = float(landed.rect.top - self.h)
+                self.y = float(landed.surface_y(foot_x) - self.h)
                 self.vy = 0.0
                 self.airborne = False
                 self.current_platform = landed
-            elif curr_bot >= 540:
-                self.y = float(540 - self.h)
+            elif curr_bot >= 580:
+                self.y = float(580 - self.h)
                 self.vy = 0.0
                 self.airborne = False
             self.rect.y = round(self.y)
@@ -535,12 +726,16 @@ class MigratedEnemy:
                     if i < len(self.attack_cooldowns):
                         self.attack_cooldowns[i] = interval
                     self.attack_cd = interval
-                    self.attack_frame = ENEMY_ATTACK_FRAMES[0]
+                    act_label = f"攻击{i + 1}"
+                    if act_label not in self.visual.timeline:
+                        act_label = "攻击1"
+                    start_f, _, _ = self.visual.timeline.get(act_label, (ENEMY_ATTACK_FRAMES[0], ENEMY_ATTACK_FRAMES[1], False))
+                    self.attack_frame = start_f
                     self.attack_elapsed_frames = 0.0
                     self.attack_did_hit = False
                     self.floating_poise = 0.0  # Reset stagger meter on attack
-                    self.state = f"攻击{i + 1}"
-                    self.visual.play(f"攻击{i + 1}", force=True)
+                    self.state = act_label
+                    self.visual.play(act_label, force=True)
                     triggered_attack = True
                     break
 
@@ -554,11 +749,23 @@ class MigratedEnemy:
                     # Move toward player
                     self.x += self.facing * self.speed * dt
                     for plat in platforms:
-                        if not plat.is_one_way and self.y + self.h > plat.rect.top + 6:
+                        foot_x = self.x + self.w / 2.0
+                        plat_top = plat.surface_y(foot_x) if plat.covers_x(foot_x) else float(plat.rect.top)
+                        if not plat.is_one_way and self.y + self.h > plat_top + 6:
                             if self.facing > 0 and self.x + self.w > plat.rect.left and self.x < plat.rect.left:
                                 self.x = float(plat.rect.left - self.w)
                             elif self.facing < 0 and self.x < plat.rect.right and self.x + self.w > plat.rect.right:
                                 self.x = float(plat.rect.right)
+                    # Keep a grounded monster attached to a continuous slope
+                    # immediately after horizontal movement. This is separate
+                    # from the fallback proximity check below so a larger
+                    # frame step or a fast monster cannot be marked airborne
+                    # just because the surface changed height several pixels.
+                    if not self.airborne and self.current_platform is not None:
+                        foot_x = self.x + self.w / 2.0
+                        if self.current_platform.covers_x(foot_x):
+                            self.y = float(self.current_platform.surface_y(foot_x) - self.h)
+                            self.rect.y = round(self.y)
                     if self.state != "移动":
                         self.state = "移动"
                         self.visual.play("移动")
@@ -567,20 +774,36 @@ class MigratedEnemy:
                         self.state = "站立"
                         self.visual.play("站立")
             if not self.airborne:
+                # A monster walking across a slope can change height by more
+                # than the old flat-ground tolerance in a single frame. Solid
+                # terrain is continuous, so snap directly to its surface;
+                # only one-way platforms need the small proximity check.
                 foot_x = self.x + self.w / 2.0
                 foot_bot = self.y + self.h
-                has_ground = False
+                support = None
+                support_y = None
                 for plat in platforms:
-                    if plat.rect.left <= foot_x <= plat.rect.right and abs(foot_bot - plat.rect.top) <= 6.0:
-                        has_ground = True
-                        break
-                if not has_ground:
+                    if not plat.covers_x(foot_x):
+                        continue
+                    surface_y = plat.surface_y(foot_x)
+                    if plat.is_one_way and abs(foot_bot - surface_y) > 6.0:
+                        continue
+                    if support_y is None or surface_y < support_y:
+                        support = plat
+                        support_y = surface_y
+                if support is not None and support_y is not None:
+                    self.y = float(support_y - self.h)
+                    self.rect.y = round(self.y)
+                    self.current_platform = support
+                else:
                     self.airborne = True
         elif self.hurt_timer > 0:
             if self.state != "被打":
                 self.state = "被打"
                 self.visual.play("被打")
 
+        # Keep AI distance checks and attack hitboxes in sync with movement in
+        # the same frame; previously rect.x lagged by one update tick.
         self.rect.x = round(self.x)
         self.visual.update(dt)
 
@@ -623,10 +846,15 @@ class MigratedEnemy:
             self.knockback_direction = attacker_facing
 
         self.vy = 0.0
+        self.horizontal_knockback_grounded = False
         if launch_speed < 0:
             # Slammed directly to ground (e.g. Skill 2 final slam)
             self.knockback_steps = []
-            slam_ground = self.current_platform.rect.top if getattr(self, "current_platform", None) else getattr(self, "ground_y", GROUND_Y)
+            support = getattr(self, "current_platform", None)
+            if support is not None:
+                slam_ground = support.surface_y(self.x + self.w / 2.0)
+            else:
+                slam_ground = getattr(self, "ground_y", GROUND_Y)
             self.y = float(slam_ground - self.h)
             self.rect.y = round(self.y)
             self.airborne = False
@@ -639,7 +867,25 @@ class MigratedEnemy:
                 motion_duration,
                 parabola=0.2,
             )
-            if launch_speed > 0 or self.y + self.h < GROUND_Y:
+            self.horizontal_knockback_grounded = (
+                not self.airborne
+                and bool(self.knockback_steps)
+                and all(abs(step_y) <= 1e-6 for _step_x, step_y in self.knockback_steps)
+            )
+            if self.horizontal_knockback_grounded:
+                self.airborne = False
+                self.vy = 0.0
+            # A raised/slope platform can sit well above the global ground
+            # constant.  Use the active support surface when deciding whether
+            # a hit launches the enemy; otherwise every hit on Map1_1's
+            # upper shelf would incorrectly switch to airborne physics.
+            support = getattr(self, "current_platform", None)
+            support_y = None
+            if support is not None and support.covers_x(self.x + self.w / 2.0):
+                support_y = support.surface_y(self.x + self.w / 2.0)
+            if support_y is None:
+                support_y = getattr(self, "ground_y", GROUND_Y)
+            if launch_speed > 0 or self.y + self.h < support_y - 2:
                 self.airborne = True
 
         self.knockback_index = 0

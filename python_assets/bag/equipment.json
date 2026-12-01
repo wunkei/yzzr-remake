@@ -1,0 +1,314 @@
+{
+  "source": "(SWF Data)/scripts/_assets/7491_src.InData_zbData.bin",
+  "references": {
+    "starter_equipment": "(SWF Data)/scripts/com/hotpoint/braveManIII/models/player/PlayerData.as:100",
+    "level_rules": "(SWF Data)/scripts/com/hotpoint/braveManIII/views/itemsPanel/MenuTooltip.as:1104",
+    "appearances": "(SWF Data)/scripts/com/hotpoint/braveManIII/views/itemsPanel/HuanHuaPanel.as:439",
+    "base_attributes": "(SWF Data)/scripts/src/Player.as:949"
+  },
+  "rules": {
+    "unrestricted_level_value": 100,
+    "inactive_weapon_excluded_from_stats": true,
+    "fixed_stats_only": true,
+    "random_affixes_set_bonuses_and_appearance_effects_not_applied": true
+  },
+  "items": {
+    "starter_weapon": {
+      "source_id": 11110,
+      "source_frame": 6,
+      "source_position": 5,
+      "slot": "weapon",
+      "name": "古老的白铁剑",
+      "class_name": "剑白1",
+      "description": "经过反复练习，带有多处缺口的新手武器。",
+      "required_level": 1,
+      "quality": 1,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 26,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 0,
+        "附加魔法": 0,
+        "附加攻击": 0,
+        "附加暴击": 0,
+        "附加闪避": 0
+      },
+      "cosmetic": false,
+      "reference_only": true
+    },
+    "weapon_gold11": {
+      "source_id": 100900,
+      "source_frame": 529,
+      "source_position": 5,
+      "slot": "weapon",
+      "name": "天煞碎魂剑",
+      "class_name": "剑金11",
+      "description": "蕴含天煞月食力量的武器，能使某些技能产生额外效果",
+      "required_level": 100,
+      "quality": 6,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 1224,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 700,
+        "附加魔法": 500,
+        "附加攻击": 60,
+        "附加暴击": 300,
+        "附加闪避": 120
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "weapon_blue1": {
+      "source_id": 12110,
+      "source_frame": 26,
+      "source_position": 5,
+      "slot": "weapon",
+      "name": "葵水长剑",
+      "class_name": "剑蓝1",
+      "description": "提聚了天干葵水之气所炼制的葵水长剑。",
+      "required_level": 3,
+      "quality": 2,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 32,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 43,
+        "附加魔法": 31,
+        "附加攻击": 5,
+        "附加暴击": 22,
+        "附加闪避": 31
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "weapon_blue4": {
+      "source_id": 12113,
+      "source_frame": 29,
+      "source_position": 5,
+      "slot": "weapon",
+      "name": "丙火长剑",
+      "class_name": "剑蓝4",
+      "description": "提聚了天干丙火之气所炼制的丙火长剑。",
+      "required_level": 50,
+      "quality": 2,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 129,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 99,
+        "附加魔法": 82,
+        "附加攻击": 10,
+        "附加暴击": 22,
+        "附加闪避": 31
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "armor_default": {
+      "source_id": 11410,
+      "source_frame": 3,
+      "source_position": 2,
+      "slot": "armor",
+      "name": "古老的粗布战甲",
+      "class_name": "甲白1",
+      "description": "带有几处破口的防具。",
+      "required_level": 1,
+      "quality": 1,
+      "fixed_stats": {
+        "hp": 146,
+        "mp": 0,
+        "attack": 0,
+        "defense": 16,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 0,
+        "附加魔法": 0,
+        "附加攻击": 0,
+        "附加暴击": 0,
+        "附加闪避": 0
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "armor_s4": {
+      "source_id": 14455,
+      "source_frame": 251,
+      "source_position": 8,
+      "slot": "fashion",
+      "name": "尊贵的冥王时装",
+      "class_name": "S4",
+      "description": "装备可变身成为尊贵冥王的神奇外套。",
+      "required_level": 100,
+      "quality": 5,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 0,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 222,
+        "附加魔法": 214,
+        "附加攻击": 24,
+        "附加暴击": 176,
+        "附加闪避": 112
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "helm_starter": {
+      "source_id": 11510,
+      "source_frame": 2,
+      "source_position": 1,
+      "slot": "helm",
+      "name": "古老的生命头饰",
+      "class_name": "1",
+      "description": "充满着生命气息的头饰。",
+      "required_level": 1,
+      "quality": 1,
+      "fixed_stats": {
+        "hp": 37,
+        "mp": 44,
+        "attack": 8,
+        "defense": 8,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 0,
+        "附加魔法": 0,
+        "附加攻击": 0,
+        "附加暴击": 0,
+        "附加闪避": 0
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "wing_s5": {
+      "source_id": 14604,
+      "source_frame": 307,
+      "source_position": 9,
+      "slot": "wing",
+      "name": "冥王之翼（翅膀）",
+      "class_name": "S5",
+      "description": "按住跳跃键可进入飞行状态",
+      "required_level": 100,
+      "quality": 5,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 0,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 222,
+        "附加魔法": 214,
+        "附加攻击": 24,
+        "附加暴击": 176,
+        "附加闪避": 112
+      },
+      "cosmetic": false,
+      "reference_only": false
+    },
+    "weapon_gold9": {
+      "source_id": 11110,
+      "source_frame": 6,
+      "source_position": 5,
+      "slot": "weapon",
+      "name": "古老的白铁剑",
+      "class_name": "剑金9",
+      "description": "经过反复练习，带有多处缺口的新手武器。",
+      "required_level": 1,
+      "quality": 1,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 26,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 0,
+        "附加魔法": 0,
+        "附加攻击": 0,
+        "附加暴击": 0,
+        "附加闪避": 0
+      },
+      "cosmetic": true,
+      "reference_only": false,
+      "base_class_name": "剑白1",
+      "cosmetic_label": "镭射幻化",
+      "cosmetic_type": 4,
+      "cosmetic_voucher_ids": [
+        63376
+      ],
+      "migration_note": "The existing prototype appearance is assigned starter sword 11110 as its base; this is a migration choice, not a standalone source equipment record.",
+      "icon_source": "WuQi_X0_v1905/sprites/DefineSprite_1681_剑金9/25.png"
+    },
+    "weapon_rose": {
+      "source_id": 11110,
+      "source_frame": 6,
+      "source_position": 5,
+      "slot": "weapon",
+      "name": "古老的白铁剑",
+      "class_name": "剑金10",
+      "description": "经过反复练习，带有多处缺口的新手武器。",
+      "required_level": 1,
+      "quality": 1,
+      "fixed_stats": {
+        "hp": 0,
+        "mp": 0,
+        "attack": 26,
+        "defense": 0,
+        "magic_resist": 0,
+        "magic_attack": 0
+      },
+      "random_affix_bounds": {
+        "附加生命": 0,
+        "附加魔法": 0,
+        "附加攻击": 0,
+        "附加暴击": 0,
+        "附加闪避": 0
+      },
+      "cosmetic": true,
+      "reference_only": false,
+      "base_class_name": "剑白1",
+      "cosmetic_label": "情人节幻化",
+      "cosmetic_type": 5,
+      "cosmetic_voucher_ids": [
+        63453,
+        63455
+      ],
+      "migration_note": "The existing prototype appearance is assigned starter sword 11110 as its base; this is a migration choice, not a standalone source equipment record.",
+      "icon_source": "WuQi_X0_v1905/sprites/DefineSprite_492_剑金10/25.png"
+    }
+  }
+}

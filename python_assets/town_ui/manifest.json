@@ -1,0 +1,254 @@
+{
+  "stage_size": [
+    940,
+    580
+  ],
+  "source": {
+    "swf": "(SWF Data)/scripts/_assets/assets.swf",
+    "interface_symbol": 1617,
+    "dock_symbol": 355,
+    "code": "(SWF Data)/scripts/src/Play_Interface.as"
+  },
+  "dock_origin": [
+    342.0,
+    503.0
+  ],
+  "buttons": {
+    "map_select": {
+      "source_id": 1145,
+      "instance": "goGame_btn",
+      "position": [
+        836.0,
+        470.0
+      ],
+      "authoring_position": [
+        836.0,
+        429.95
+      ],
+      "local_top_left": [
+        14,
+        24
+      ],
+      "size": [
+        78,
+        79
+      ],
+      "rect": [
+        850.0,
+        494.0,
+        78,
+        79
+      ],
+      "states": {
+        "up": "buttons/map_select_up.png",
+        "hover": "buttons/map_select_hover.png",
+        "down": "buttons/map_select_down.png",
+        "hit": "buttons/map_select_hit.png"
+      }
+    },
+    "pet": {
+      "source_id": 336,
+      "instance": "CW_mc",
+      "position": [
+        371.55,
+        551.85
+      ],
+      "authoring_position": [
+        371.55,
+        551.85
+      ],
+      "local_top_left": [
+        -21,
+        -35
+      ],
+      "size": [
+        63,
+        65
+      ],
+      "rect": [
+        350.55,
+        516.85,
+        63,
+        65
+      ],
+      "states": {
+        "up": "buttons/pet_up.png",
+        "hover": "buttons/pet_hover.png",
+        "down": "buttons/pet_down.png",
+        "hit": "buttons/pet_hit.png"
+      }
+    },
+    "bag": {
+      "source_id": 354,
+      "instance": "Xbag_mc",
+      "position": [
+        431.55,
+        551.85
+      ],
+      "authoring_position": [
+        431.55,
+        551.85
+      ],
+      "local_top_left": [
+        -24,
+        -31
+      ],
+      "size": [
+        62,
+        61
+      ],
+      "rect": [
+        407.55,
+        520.85,
+        62,
+        61
+      ],
+      "states": {
+        "up": "buttons/bag_up.png",
+        "hover": "buttons/bag_hover.png",
+        "down": "buttons/bag_down.png",
+        "hit": "buttons/bag_hit.png"
+      }
+    },
+    "system": {
+      "source_id": 329,
+      "instance": "Xfile_mc",
+      "position": [
+        476.6,
+        545.6
+      ],
+      "authoring_position": [
+        476.6,
+        545.6
+      ],
+      "local_top_left": [
+        -15,
+        -23
+      ],
+      "size": [
+        63,
+        55
+      ],
+      "rect": [
+        461.6,
+        522.6,
+        63,
+        55
+      ],
+      "states": {
+        "up": "buttons/system_up.png",
+        "hover": "buttons/system_hover.png",
+        "down": "buttons/system_down.png",
+        "hit": "buttons/system_hit.png"
+      }
+    },
+    "shop": {
+      "source_id": 344,
+      "instance": "Xshop_mc",
+      "position": [
+        534.35,
+        542.15
+      ],
+      "authoring_position": [
+        534.35,
+        542.15
+      ],
+      "local_top_left": [
+        -11,
+        -27
+      ],
+      "size": [
+        67,
+        62
+      ],
+      "rect": [
+        523.35,
+        515.15,
+        67,
+        62
+      ],
+      "states": {
+        "up": "buttons/shop_up.png",
+        "hover": "buttons/shop_hover.png",
+        "down": "buttons/shop_down.png",
+        "hit": "buttons/shop_hit.png"
+      }
+    }
+  },
+  "backgrounds": [
+    {
+      "image": "dock_background.png",
+      "source_id": 321,
+      "rect": [
+        350.993,
+        547.35,
+        239,
+        33
+      ]
+    }
+  ],
+  "map_action": {
+    "event": "mouse_down",
+    "visible_when": "gameNum == 0",
+    "default": "SelMap.Open()",
+    "underworld": "gameNum2 == 4: SelMap.Open(0, 0, 3, 3)"
+  },
+  "ticker": {
+    "messages": [
+      "找“技能导师-奥古斯汀”可以学习各系武器的技能噢",
+      "去挑战关卡时，记得检查一下药品是否足够。如果不够，可以找“妮蒂亚”购买。",
+      "收集到第一块女神碎片后，村庄的左边会开启通往女神像地图的入口。",
+      "修复第一块女神碎片后，会在“技能导师”背后开启通往“神秘之地”的入口",
+      "装备属性低的话，可以找“装备商人-道格拉斯”进行装备强化，宝石合成、宝石镶嵌来提升。",
+      "2个“强化石”可以合成1个“精良的强化石”，用“精良的强化石”强化装备得到的属性会更高",
+      "2个“低级属性石”可以合成一个“中级属性石”，“中级属性石”会有两条属性噢。",
+      "“强化石碎片”可以强化史诗级以下的技能石，2个“强化石碎片”可以合成一个1级强化石。",
+      "到达25级时，可以找“技能导师”进行转职，转职后可学习4个新的转职技能。",
+      "在背包里“鼠标双击”或“拖动”装备可以进行穿戴，右手武器需要拖动武器到右手武器栏才能替换。",
+      "2段跳可以在“技能导师”的“通用技能”里习得。",
+      "“菜单”栏里可以进行“快捷键设置”“返回城镇”等操作。",
+      "如果游戏过程中比较卡，可以通过降低画质提升流畅性。",
+      "在仓库中可以进行1P和2P的物品交换。"
+    ],
+    "interval_ticks": 135,
+    "source_fps": 27,
+    "initial_counter": 135,
+    "selection": "random",
+    "field": {
+      "source_id": 1342,
+      "instance": "info_mc._txt",
+      "position": [
+        165.0,
+        4.0
+      ],
+      "rect": [
+        163.0,
+        2.0,
+        594.95,
+        16.0
+      ],
+      "font_name": "宋体",
+      "font_size": 12.0,
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "align": "center",
+      "leading": 2.0,
+      "default_text": "注入“技能石”后，打怪时能量条会开始蓄气，满了之后按“N”可以发动怪物技能，2P按“PageDown”发动",
+      "glow": {
+        "color": [
+          0,
+          51,
+          102,
+          255
+        ],
+        "blur_x": 3,
+        "blur_y": 3,
+        "strength": 5.5
+      }
+    }
+  }
+}

@@ -1,19 +1,44 @@
 {
+  "source": {
+    "swf": "yzzr_all_swf/newbag_v1840.swf",
+    "symbol": "NewBagShow",
+    "sprite_id": 476,
+    "background_shape_id": 121,
+    "background_bitmap_id": 120,
+    "runtime": "(SWF Data)/scripts/com/hotpoint/braveManIII/views/itemsPanel/ItemsPanel.as",
+    "slot_logic": "(SWF Data)/scripts/com/hotpoint/braveManIII/views/itemsPanel/AllBagHandle.as"
+  },
+  "stage_size": [
+    940,
+    580
+  ],
+  "stage_origin": [
+    0,
+    0
+  ],
   "panel_size": [
     900,
     600
   ],
+  "background_origin": [
+    9,
+    -11
+  ],
   "close_pos": [
-    828,
-    9
+    827.95,
+    9.0
+  ],
+  "close_size": [
+    66,
+    67
   ],
   "tabs": [
     {
       "index": 0,
       "name": "装备",
       "pos": [
-        504,
-        68
+        504.35,
+        56.8
       ],
       "size": [
         63,
@@ -24,8 +49,8 @@
       "index": 1,
       "name": "消耗",
       "pos": [
-        564,
-        68
+        564.35,
+        56.8
       ],
       "size": [
         63,
@@ -36,8 +61,8 @@
       "index": 2,
       "name": "宝石",
       "pos": [
-        624,
-        68
+        624.35,
+        56.8
       ],
       "size": [
         63,
@@ -48,8 +73,8 @@
       "index": 3,
       "name": "其他",
       "pos": [
-        684,
-        68
+        684.35,
+        56.8
       ],
       "size": [
         63,
@@ -60,8 +85,8 @@
       "index": 4,
       "name": "任务",
       "pos": [
-        743,
-        68
+        743.35,
+        56.8
       ],
       "size": [
         63,
@@ -72,117 +97,638 @@
   "grid_cols": 4,
   "grid_rows": 6,
   "grid_origin": [
-    506,
-    104
+    506.25,
+    103.95
   ],
   "grid_step": [
     77,
     75
+  ],
+  "grid_positions": [
+    [
+      506.25,
+      103.95
+    ],
+    [
+      583.3,
+      103.6
+    ],
+    [
+      660.25,
+      103.45
+    ],
+    [
+      737.3,
+      103.6
+    ],
+    [
+      506.35,
+      177.55
+    ],
+    [
+      583.3,
+      177.35
+    ],
+    [
+      660.25,
+      177.45
+    ],
+    [
+      737.3,
+      177.6
+    ],
+    [
+      506.2,
+      253.25
+    ],
+    [
+      583.3,
+      253.6
+    ],
+    [
+      660.25,
+      253.7
+    ],
+    [
+      737.3,
+      253.35
+    ],
+    [
+      506.3,
+      328.6
+    ],
+    [
+      583.3,
+      327.85
+    ],
+    [
+      660.5,
+      327.7
+    ],
+    [
+      737.3,
+      327.85
+    ],
+    [
+      506.45,
+      402.5
+    ],
+    [
+      582.9,
+      403.15
+    ],
+    [
+      660.6,
+      402.75
+    ],
+    [
+      736.9,
+      403.4
+    ],
+    [
+      506.3,
+      478.35
+    ],
+    [
+      582.9,
+      478.4
+    ],
+    [
+      660.1,
+      478.25
+    ],
+    [
+      737.15,
+      478.4
+    ]
   ],
   "slot_size": [
     60,
     60
   ],
   "equip_slots": {
-    "weapon": [
-      54,
-      195
+    "helm": [
+      54.9,
+      196.9
     ],
     "armor": [
-      54,
-      271
+      55.75,
+      275.5
     ],
-    "helm": [
-      54,
-      118
-    ],
-    "boots": [
-      54,
-      349
-    ],
-    "fashion": [
-      398,
-      194
-    ],
-    "wing": [
-      398,
-      118
-    ],
-    "ring": [
-      398,
-      272
+    "weapon": [
+      55.6,
+      352.45
     ],
     "amulet": [
-      398,
-      349
+      400.4,
+      198.4
+    ],
+    "ring": [
+      399.25,
+      275.0
+    ],
+    "weapon_secondary": [
+      400.1,
+      350.95
+    ],
+    "fashion": [
+      55.75,
+      120.4
+    ],
+    "wing": [
+      400.2,
+      121.95
     ]
   },
-  "character_box": [
-    132,
-    130,
-    240,
-    265
+  "equip_slot_indices": {
+    "helm": 0,
+    "armor": 1,
+    "weapon": 2,
+    "amulet": 3,
+    "ring": 4,
+    "weapon_secondary": 5,
+    "fashion": 6,
+    "wing": 7
+  },
+  "equip_frame_positions": {
+    "helm": [
+      53.55,
+      194.7
+    ],
+    "armor": [
+      53.55,
+      271.45
+    ],
+    "weapon": [
+      53.55,
+      348.7
+    ],
+    "amulet": [
+      398.0,
+      194.2
+    ],
+    "ring": [
+      398.0,
+      271.95
+    ],
+    "weapon_secondary": [
+      397.5,
+      348.7
+    ],
+    "fashion": [
+      53.55,
+      118.45
+    ],
+    "wing": [
+      398.0,
+      117.95
+    ]
+  },
+  "item_icon_origin": [
+    0,
+    0
   ],
+  "item_export_registration": [
+    22,
+    26
+  ],
+  "character_box": [
+    187,
+    200.4,
+    167.1,
+    166.45
+  ],
+  "preview_origin": [
+    202.0,
+    213.4
+  ],
+  "preview_bottom_center": [
+    270.55,
+    366.85
+  ],
+  "preview_source": {
+    "sprite_id": 133,
+    "description": "p_mc uses four static profession portraits; live equipment preview is a Python extension."
+  },
   "exp_pos": [
-    168,
-    521
+    176.8,
+    515.9
   ],
   "exp_size": [
-    238,
-    15
+    216,
+    13
   ],
+  "exp_mask": {
+    "offset": [
+      -0.75,
+      -1.75
+    ],
+    "size": [
+      248.35,
+      19.35
+    ],
+    "scale_x": 0.877227783203125
+  },
   "level_digits_pos": [
-    206,
-    120
+    204.8,
+    119.95
+  ],
+  "level_digit_origins": [
+    [
+      210.15,
+      119.45
+    ],
+    [
+      234.15,
+      119.45
+    ]
+  ],
+  "level_digit_bounds": [
+    -5.35,
+    0.5,
+    23.4,
+    31.25
   ],
   "stat_positions": {
     "hp": [
-      162,
-      442
+      167.3,
+      439.8
     ],
     "atk": [
-      162,
-      466
+      167.3,
+      464.8
     ],
     "crit": [
-      162,
-      491
+      167.3,
+      490.8
     ],
     "mp": [
-      274,
-      442
+      279.6,
+      439.3
     ],
     "def": [
-      274,
-      466
+      279.6,
+      464.3
     ],
     "dodge": [
-      274,
-      491
+      279.6,
+      490.3
     ],
     "mk": [
-      380,
-      442
+      383.1,
+      439.8
     ],
     "pm": [
-      380,
-      466
+      383.1,
+      464.8
     ],
     "exp_txt": [
-      287,
-      528
+      195.45,
+      516.55
     ],
     "gold": [
-      141,
-      554
+      140.7,
+      554.15
     ],
     "voucher": [
-      253,
-      555
+      253.0,
+      554.55
     ],
     "kills": [
-      382,
-      555
+      381.5,
+      555.05
+    ],
+    "name": [
+      305.85,
+      119.55
+    ],
+    "profession": [
+      305.6,
+      139.3
     ]
+  },
+  "stat_fields": {
+    "hp": {
+      "source_name": "hpPoint",
+      "origin": [
+        167.3,
+        439.8
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        58.65,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "atk": {
+      "source_name": "attackPoint",
+      "origin": [
+        167.3,
+        464.8
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        58.65,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "crit": {
+      "source_name": "critPoint",
+      "origin": [
+        167.3,
+        490.8
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        58.65,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "mp": {
+      "source_name": "mpPoint",
+      "origin": [
+        279.6,
+        439.3
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        58.65,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "def": {
+      "source_name": "defensePoint",
+      "origin": [
+        279.6,
+        464.3
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        58.65,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "dodge": {
+      "source_name": "duckPoint",
+      "origin": [
+        279.6,
+        490.3
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        58.65,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "mk": {
+      "source_name": "mkPoint",
+      "origin": [
+        383.1,
+        439.8
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        36.85,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "pm": {
+      "source_name": "pmPoint",
+      "origin": [
+        383.1,
+        464.8
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        36.35,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "exp_txt": {
+      "source_name": "expPoint",
+      "origin": [
+        195.45,
+        516.55
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        175.0,
+        16.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "center",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "gold": {
+      "source_name": "gold1",
+      "origin": [
+        140.7,
+        554.15
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        67.55,
+        17.0
+      ],
+      "font_size": 13.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "voucher": {
+      "source_name": "djPoint",
+      "origin": [
+        253.0,
+        554.55
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        59.25,
+        17.0
+      ],
+      "font_size": 13.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "kills": {
+      "source_name": "kill_txt",
+      "origin": [
+        381.5,
+        555.05
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        61.75,
+        17.0
+      ],
+      "font_size": 13.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "name": {
+      "source_name": "name_txt",
+      "origin": [
+        305.85,
+        119.55
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        74.65,
+        18.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    },
+    "profession": {
+      "source_name": "ZY_txt",
+      "origin": [
+        305.6,
+        139.3
+      ],
+      "bounds": [
+        -2.0,
+        -2.0,
+        74.65,
+        18.0
+      ],
+      "font_size": 12.0,
+      "font_family": "SimSun",
+      "align": "left",
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "inset": 2
+    }
   }
 }

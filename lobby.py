@@ -13,15 +13,31 @@ from typing import Any, Callable
 
 import pygame
 
+from hidpi import get_scaled_cjk_font, scale_point, scale_rect, scale_surface_cached
 from levels import ALL_STAGES, STAGES, Stage
 from monster_system import Platform
 from sel_map import OriginalSelMap
+from town_ui import OriginalTownInterface
 from ui_hitbox import ContentHitbox
 
-WIDTH, HEIGHT = 960, 540
+WIDTH, HEIGHT = 940, 580
 GROUND_Y = 510
 LOBBY_GROUND_Y = 510
 LOBBY_WORLD_WIDTH = 2600
+
+# Map0's town is a long 2600 px scene.  The original SWF places four
+# animated W entrances in the scene; the rightmost one is the normal stage
+# entrance while the other three are the town's fixed travel/shortcut doors.
+# Keeping the positions in world coordinates makes the camera and hitboxes
+# agree with the source map instead of treating the right edge as one giant
+# portal.
+LOBBY_PORTALS: tuple[tuple[str, int, int], ...] = (
+    ("left_ground", 145, 0),
+    ("left_upper", 245, -132),
+    ("town_center", 1150, 0),
+    ("stage_gate", 2560, 0),
+)
+LOBBY_STAGE_PORTAL_X = 2560
 
 _ROOT = Path(__file__).resolve().parent
 _LOBBY_ASSET_DIR = _ROOT / "python_assets" / "lobby"
@@ -66,6 +82,7 @@ class NPC:
         image_name: str,
         dialogue: str,
         subtext: str = "",
+        ground_y: float = GROUND_Y,
     ):
         self.id = npc_id
         self.name = name
@@ -73,6 +90,7 @@ class NPC:
         self.x = x
         self.dialogue = dialogue
         self.subtext = subtext
+        self.ground_y = float(ground_y)
         self.image: pygame.Surface | None = None
         self.rect: pygame.Rect = pygame.Rect(0, 0, 80, 96)
 
@@ -80,12 +98,17 @@ class NPC:
         if img_path.is_file():
             try:
                 self.image = pygame.image.load(str(img_path)).convert_alpha()
+                # Map0 places NPCs at their native size. Anchor the visible
+                # artwork, not the transparent padding of an exported button.
+                bounds = self.image.get_bounding_rect(min_alpha=1)
+                if bounds.width and bounds.height:
+                    self.image = self.image.subsurface(bounds).copy()
                 w, h = self.image.get_size()
-                self.rect = pygame.Rect(round(self.x - w / 2), GROUND_Y - h, w, h)
+                self.rect = pygame.Rect(round(self.x - w / 2), round(self.ground_y - h), w, h)
             except Exception:
                 self.image = None
         if self.image is None:
-            self.rect = pygame.Rect(round(self.x - 40), GROUND_Y - 96, 80, 96)
+            self.rect = pygame.Rect(round(self.x - 40), round(self.ground_y - 96), 80, 96)
 
 
 class LobbyScene:
@@ -110,9 +133,10 @@ class LobbyScene:
         self.selected_stage: int = 1
         self.selected_difficulty: str = "普通"
         self.difficulties: list[str] = ["普通", "困难", "英雄", "炼狱"]
-        # SelMap keeps the page between openings, matching the original SWF.
+        # Track the current page while open; goGameXX opens page 1 each time.
         self.map_page: int = 1
         self.sel_map = OriginalSelMap(self)
+        self.town_interface = OriginalTownInterface()
 
         # Hitboxes for UI click handling
         self.hitboxes: dict[str, pygame.Rect] = {}
@@ -133,8 +157,68 @@ class LobbyScene:
         self._sel_map_assets: dict[str, pygame.Surface] = {}
         self._load_assets()
 
-        # NPC definitions: removed per requirement (keep only background and walkable length)
-        self.npcs: list[NPC] = []
+        # Map0 NPC layout.  These world x positions are taken from the
+        # extracted Map0 background/labels (the original art is 2600 px wide):
+        # 奥古斯汀, 悬赏告示板, 妮蒂亚, 艾路斯(仓库), 村长·霍根 and
+        # 道格拉斯.  艾路斯使用原版的仓库交互面板。
+        # village_bg crops 45 px from the top of Map0's 555.jpg (no resize).
+        # Feet use each original button's visible bottom minus that crop.
+        self.npcs: list[NPC] = [
+            NPC(
+                "skill",
+                "奥古斯汀",
+                "技能导师",
+                335,
+                "npc_skill.png",
+                "找技能导师可以学习各系武器的主动、被动技能。",
+                ground_y=297,
+            ),
+            NPC(
+                "board",
+                "悬赏任务",
+                "悬赏告示板",
+                690,
+                "npc_board.png",
+                "查看当前可接取的悬赏任务。",
+                ground_y=495,
+            ),
+            NPC(
+                "potion",
+                "妮蒂亚",
+                "药水商人",
+                960,
+                "npc_potion.png",
+                "冒险前记得准备足够的生命和魔力药水。",
+                ground_y=460,
+            ),
+            NPC(
+                "storage",
+                "艾路斯",
+                "仓库管理员",
+                1335,
+                "npc_explorer.png",
+                "仓库支持 1P 与 2P 之间的物品交换。",
+                ground_y=379,
+            ),
+            NPC(
+                "chief",
+                "霍根",
+                "村长",
+                1495,
+                "npc_chief.png",
+                "欢迎回到勇者村。",
+                ground_y=451,
+            ),
+            NPC(
+                "equip",
+                "道格拉斯",
+                "装备商人",
+                2415,
+                "npc_equip.png",
+                "可以进行装备强化、合成和宝石镶嵌。",
+                ground_y=294,
+            ),
+        ]
 
     def _init_fonts(self) -> None:
         font_names = ["SimHei", "Microsoft YaHei", "WenQuanYi Micro Hei", "PingFang SC", None]
@@ -190,6 +274,15 @@ class LobbyScene:
         self.toast_message = message
         self.toast_timer = duration
 
+    def open_map(self) -> None:
+        """goGameXX -> SelMap.Open(): close other panels and open page one."""
+        if self.game and getattr(self.game, "bag_modal", None):
+            self.game._set_bag_open(False)
+        self.map_page = 1
+        self.sel_map.open(1)
+        self.active_modal = "sel_map"
+        self.hitboxes.clear()
+
     def get_nearest_npc(self, player_x: float) -> tuple[NPC | None, float]:
         nearest = None
         min_dist = float("inf")
@@ -201,6 +294,8 @@ class LobbyScene:
         return nearest, min_dist
 
     def update(self, dt: float, keys: Any = None) -> str | tuple[str, int, str] | None:
+        if self.active_modal != "sel_map":
+            self.town_interface.update(dt)
         if self.toast_timer > 0:
             self.toast_timer = max(0.0, self.toast_timer - dt)
 
@@ -260,7 +355,10 @@ class LobbyScene:
                 return "pause_menu"
 
             if self.active_modal == "sel_map" and event.key != pygame.K_m:
-                if self.sel_map.handle_key(event.key) == "handled":
+                res = self.sel_map.handle_key(event.key)
+                if isinstance(res, tuple) and res[0] == "start_stage":
+                    return res
+                if res == "handled":
                     return None
 
             # Shortcut B: Toggle Bag Modal
@@ -275,18 +373,18 @@ class LobbyScene:
                     self.active_modal = None
                     self.sel_map.sub_panel = None
                 else:
-                    self.sel_map.open(self.map_page)
-                    self.active_modal = "sel_map"
+                    self.open_map()
                 return None
 
             # Interaction key J (or Enter/Space)
             if self.active_modal is None and event.key in (pygame.K_j, pygame.K_RETURN, pygame.K_SPACE):
                 if self.game and hasattr(self.game, "player") and self.game.player:
                     px = self.game.player.rect.centerx
-                    # Check portal distance (door at x=2460)
-                    if abs(px - 2460) < 100:
-                        self.sel_map.open(self.map_page)
-                        self.active_modal = "sel_map"
+                    # The rightmost Map0 door is the normal stage entrance.
+                    # Keep the generous original interaction radius so a
+                    # player standing at the edge of the platform can use it.
+                    if abs(px - LOBBY_STAGE_PORTAL_X) < 120:
+                        self.open_map()
                         return None
                     # Check nearest NPC
                     npc, dist = self.get_nearest_npc(px)
@@ -298,9 +396,8 @@ class LobbyScene:
             if self.active_modal is None and event.key in (pygame.K_w, pygame.K_UP):
                 if self.game and hasattr(self.game, "player") and self.game.player:
                     px = self.game.player.rect.centerx
-                    if abs(px - 2460) < 100:
-                        self.sel_map.open(self.map_page)
-                        self.active_modal = "sel_map"
+                    if abs(px - LOBBY_STAGE_PORTAL_X) < 120:
+                        self.open_map()
                         return None
                     npc, dist = self.get_nearest_npc(px)
                     if npc and dist < 90:
@@ -317,8 +414,7 @@ class LobbyScene:
             # Persistent bottom-right map selection button
             btn_rect = self.hitboxes.get("btn_map_select")
             if btn_rect and btn_rect.collidepoint(mpos):
-                self.sel_map.open(self.map_page)
-                self.active_modal = "sel_map"
+                self.open_map()
                 return None
 
             # Top HUD Bag button
@@ -326,11 +422,30 @@ class LobbyScene:
             if bag_rect and bag_rect.collidepoint(mpos):
                 return "toggle_bag"
 
+            if self.hitboxes.get("dock_sys") and self.hitboxes["dock_sys"].collidepoint(mpos):
+                return "pause_menu"
+            if self.hitboxes.get("dock_pet") and self.hitboxes["dock_pet"].collidepoint(mpos):
+                self.show_toast("宠物功能暂未开放")
+                return None
+            if self.hitboxes.get("dock_shop") and self.hitboxes["dock_shop"].collidepoint(mpos):
+                self.show_toast("商城暂未开放，药水和装备可向城镇商人购买")
+                return None
+            if self.game:
+                for index in range(3):
+                    rect = self.hitboxes.get(f"hud_item_{index}")
+                    if rect and rect.collidepoint(mpos):
+                        self.game._use_quick_item(index)
+                        return None
+                for index in range(4):
+                    rect = self.hitboxes.get(f"hud_skill_{index}")
+                    if rect and rect.collidepoint(mpos):
+                        self.game._trigger_skill_slot(index)
+                        return None
+
             # Click on Door
             door_rect = self.hitboxes.get("door_hitbox")
             if door_rect and door_rect.collidepoint(mpos):
-                self.sel_map.open(self.map_page)
-                self.active_modal = "sel_map"
+                self.open_map()
                 return None
 
             # Click on NPCs
@@ -423,201 +538,260 @@ class LobbyScene:
 
         return None
 
-    def draw(self, surface: pygame.Surface, draw_player_fn: Callable[[float], None] | None = None) -> None:
+    def _f(self, size: int, s: float) -> pygame.font.Font:
+        if abs(s - 1.0) < 0.02 and size in self.fonts:
+            return self.fonts[size]
+        return get_scaled_cjk_font(size, s)
+
+    def draw(
+        self,
+        surface: pygame.Surface,
+        draw_player_fn: Callable[[float], None] | None = None,
+        *,
+        render_scale: float = 1.0,
+    ) -> None:
+        s = max(0.5, float(render_scale))
         self.hitboxes.clear()
         surface.fill((44, 28, 24))
 
-        # 1. Background
+        # 1. Background (Lanczos-cached at physical HiDPI scale; 1:1 untouched when s == 1.0)
         if self.background:
-            surface.blit(self.background, (-round(self.camera_x), 0))
+            bg_w, bg_h = self.background.get_size()
+            if abs(s - 1.0) < 0.005:
+                cam_ix = round(self.camera_x)
+                surface.blit(self.background, (-cam_ix, 0))
+                if bg_h < HEIGHT:
+                    strip_h = HEIGHT - bg_h
+                    vis_w = min(WIDTH, max(0, bg_w - cam_ix))
+                    if vis_w > 0 and bg_h >= strip_h:
+                        strip = self.background.subsurface((cam_ix, bg_h - strip_h, vis_w, strip_h))
+                        surface.blit(strip, (0, bg_h))
+            else:
+                phys_bg_w, phys_bg_h = round(bg_w * s), round(bg_h * s)
+                scaled_bg = scale_surface_cached(self.background, (phys_bg_w, phys_bg_h), sharpen=0.40)
+                cam_px = round(self.camera_x * s)
+                surface.blit(scaled_bg, (-cam_px, 0))
+                sh_phys = surface.get_height()
+                sw_phys = surface.get_width()
+                if phys_bg_h < sh_phys:
+                    strip_h = sh_phys - phys_bg_h
+                    vis_w = min(sw_phys, max(0, phys_bg_w - cam_px))
+                    if vis_w > 0 and phys_bg_h >= strip_h:
+                        strip = scaled_bg.subsurface((cam_px, phys_bg_h - strip_h, vis_w, strip_h))
+                        surface.blit(strip, (0, phys_bg_h))
         else:
             surface.fill((30, 24, 28))
-            # 2. Fallback ground cobblestone (only when no background image)
-            pygame.draw.rect(surface, (46, 38, 33), (0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y))
-            pygame.draw.rect(surface, (110, 85, 60), (0, GROUND_Y, WIDTH, 6))
+            pygame.draw.rect(surface, (46, 38, 33), scale_rect((0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y), s))
+            pygame.draw.rect(surface, (110, 85, 60), scale_rect((0, GROUND_Y, WIDTH, 6), s))
             for gx in range(0, WIDTH + 40, 48):
-                offset_x = (gx - int(self.camera_x) % 48)
-                pygame.draw.line(surface, (60, 50, 44), (offset_x, GROUND_Y + 8), (offset_x - 18, HEIGHT), 2)
+                offset_x = gx - int(self.camera_x) % 48
+                pygame.draw.line(
+                    surface,
+                    (60, 50, 44),
+                    scale_point((offset_x, GROUND_Y + 8), s),
+                    scale_point((offset_x - 18, HEIGHT), s),
+                    max(2, round(2 * s)),
+                )
 
-        # 3. Portal (Door) at x = 2460
-        self._draw_door(surface)
+        # 3. Map0's fixed W entrances
+        self._draw_door(surface, s)
 
         # 4. NPCs
-        self._draw_npcs(surface)
+        self._draw_npcs(surface, s)
 
         # 5. Player
         if draw_player_fn is not None:
             draw_player_fn(self.camera_x)
 
         # 6. Speech Bubbles / Floating Prompts
-        self._draw_proximity_prompts(surface)
+        self._draw_proximity_prompts(surface, s)
 
         # 7. Persistent HUD (Top bar and Bottom-Right Map Selection Button)
-        self._draw_hud(surface)
+        self._draw_hud(surface, s)
 
         # 8. Modal Dialog (if open)
         if self.active_modal is not None:
-            self._draw_modal(surface)
+            self._draw_modal(surface, s)
 
         # 9. Toast notification (only when no modal is active)
         if self.active_modal is None and self.toast_timer > 0 and self.toast_message:
-            toast_surf = self.fonts[16].render(self.toast_message, True, (255, 230, 150))
+            toast_surf = self._f(16, s).render(self.toast_message, True, (255, 230, 150))
             tw, th = toast_surf.get_size()
-            t_box = pygame.Rect(WIDTH // 2 - tw // 2 - 16, 75, tw + 32, th + 12)
-            pygame.draw.rect(surface, (20, 16, 14, 230), t_box, border_radius=8)
-            pygame.draw.rect(surface, (200, 150, 60), t_box, 2, border_radius=8)
-            surface.blit(toast_surf, (t_box.x + 16, t_box.y + 6))
+            pad_x, pad_y = round(16 * s), round(6 * s)
+            t_box = pygame.Rect(surface.get_width() // 2 - tw // 2 - pad_x, round(75 * s), tw + pad_x * 2, th + pad_y * 2)
+            pygame.draw.rect(surface, (20, 16, 14, 230), t_box, border_radius=round(8 * s))
+            pygame.draw.rect(surface, (200, 150, 60), t_box, max(2, round(2 * s)), border_radius=round(8 * s))
+            surface.blit(toast_surf, (t_box.x + pad_x, t_box.y + pad_y))
 
-    def _draw_door(self, surface: pygame.Surface) -> None:
-        door_x = 2460 - self.camera_x
-        if self.door_frames:
-            frame = self.door_frames[self.door_frame_index]
-            dw, dh = frame.get_size()
-            screen_rect = pygame.Rect(round(door_x - dw / 2), GROUND_Y - dh, dw, dh)
-            if -150 < screen_rect.right and screen_rect.left < WIDTH + 150:
-                glow_val = int(120 + 80 * math.sin(pygame.time.get_ticks() / 250.0))
-                glow_surf = pygame.Surface((dw + 30, dh + 30), pygame.SRCALPHA)
-                pygame.draw.ellipse(glow_surf, (255, 190, 80, max(0, min(255, glow_val // 3))), glow_surf.get_rect())
-                surface.blit(glow_surf, (screen_rect.x - 15, screen_rect.y - 15))
-                surface.blit(frame, screen_rect)
-                self.hitboxes["door_hitbox"] = ContentHitbox(screen_rect, border_radius=12, tag="door_hitbox")
-        else:
-            d_rect = pygame.Rect(round(door_x - 45), GROUND_Y - 140, 90, 140)
-            pygame.draw.rect(surface, (70, 45, 100), d_rect, border_radius=8)
-            pygame.draw.rect(surface, (200, 160, 255), d_rect, 3, border_radius=8)
-            self.hitboxes["door_hitbox"] = ContentHitbox(d_rect, border_radius=8, tag="door_hitbox")
+    def _draw_door(self, surface: pygame.Surface, s: float = 1.0) -> None:
+        """Draw the four animated W entrances present in the original Map0.
 
-    def _draw_npcs(self, surface: pygame.Surface) -> None:
+        The upper-left door sits on the raised skill platform, hence its
+        small negative y offset.  Only the rightmost door receives the stage
+        hitbox; the other doors are visual town shortcuts and are handled by
+        their respective unlock systems in the original SWF.
+        """
+        for portal_id, world_x, y_offset in LOBBY_PORTALS:
+            door_x = world_x - self.camera_x
+            if self.door_frames:
+                frame = self.door_frames[self.door_frame_index]
+                dw, dh = frame.get_size()
+                bottom_y = GROUND_Y + y_offset
+                screen_rect = pygame.Rect(round(door_x - dw / 2), bottom_y - dh, dw, dh)
+                if -150 < screen_rect.right and screen_rect.left < WIDTH + 150:
+                    phys_rect = scale_rect(screen_rect, s)
+                    glow_val = int(120 + 80 * math.sin(pygame.time.get_ticks() / 250.0))
+                    pad_g = round(15 * s)
+                    glow_surf = pygame.Surface((phys_rect.w + pad_g * 2, phys_rect.h + pad_g * 2), pygame.SRCALPHA)
+                    pygame.draw.ellipse(
+                        glow_surf,
+                        (255, 190, 80, max(0, min(255, glow_val // 3))),
+                        glow_surf.get_rect(),
+                    )
+                    surface.blit(glow_surf, (phys_rect.x - pad_g, phys_rect.y - pad_g))
+                    surface.blit(scale_surface_cached(frame, phys_rect.size), phys_rect)
+                    if portal_id == "stage_gate":
+                        self.hitboxes["door_hitbox"] = ContentHitbox(
+                            screen_rect, border_radius=12, tag="door_hitbox"
+                        )
+            else:
+                d_rect = pygame.Rect(round(door_x - 45), GROUND_Y - 140 + y_offset, 90, 140)
+                phys_d = scale_rect(d_rect, s)
+                pygame.draw.rect(surface, (70, 45, 100), phys_d, border_radius=round(8 * s))
+                pygame.draw.rect(surface, (200, 160, 255), phys_d, max(2, round(3 * s)), border_radius=round(8 * s))
+                if portal_id == "stage_gate":
+                    self.hitboxes["door_hitbox"] = ContentHitbox(d_rect, border_radius=8, tag="door_hitbox")
+
+    def _draw_npcs(self, surface: pygame.Surface, s: float = 1.0) -> None:
         for npc in self.npcs:
             screen_x = npc.rect.x - self.camera_x
             screen_rect = pygame.Rect(round(screen_x), npc.rect.y, npc.rect.width, npc.rect.height)
             if -100 < screen_rect.right and screen_rect.left < WIDTH + 100:
-                # Shadow
-                sh_surf = pygame.Surface((50, 11), pygame.SRCALPHA)
-                pygame.draw.ellipse(sh_surf, (8, 10, 18, 72), (0, 0, 50, 11))
-                pygame.draw.ellipse(sh_surf, (6, 8, 15, 105), (8, 2, 34, 7))
-                surface.blit(sh_surf, (screen_rect.centerx - 25, GROUND_Y - 6))
-                # NPC sprite
+                phys_rect = scale_rect(screen_rect, s)
+                sh_w, sh_h = round(50 * s), max(4, round(11 * s))
+                sh_surf = pygame.Surface((sh_w, sh_h), pygame.SRCALPHA)
+                pygame.draw.ellipse(sh_surf, (8, 10, 18, 72), (0, 0, sh_w, sh_h))
+                surface.blit(sh_surf, (phys_rect.centerx - sh_w // 2, round((npc.ground_y - 6) * s)))
                 if npc.image:
-                    surface.blit(npc.image, screen_rect)
+                    surface.blit(scale_surface_cached(npc.image, phys_rect.size), phys_rect)
                     self.hitboxes[f"npc_{npc.id}"] = ContentHitbox.from_surface(npc.image, screen_rect.topleft, min_alpha=15, tag=f"npc_{npc.id}")
                 else:
-                    pygame.draw.rect(surface, (80, 60, 50), screen_rect, border_radius=6)
-                    _crisp_text(surface, npc.name[:2], self.fonts[14], screen_rect.center, (240, 220, 180), centered=True)
+                    pygame.draw.rect(surface, (80, 60, 50), phys_rect, border_radius=round(6 * s))
+                    _crisp_text(surface, npc.name[:2], self._f(14, s), phys_rect.center, (240, 220, 180), centered=True)
                     self.hitboxes[f"npc_{npc.id}"] = ContentHitbox(screen_rect, border_radius=6, tag=f"npc_{npc.id}")
+                # Original Map0 keeps a compact name/title label over each
+                # interactive service.  The labels are part of the map art;
+                # draw them in Python when the clean background is used.
+                label_y = max(4, round((npc.rect.top - 27) * s))
+                center_x = round(screen_rect.centerx * s)
+                _crisp_text(surface, npc.name, self._f(13, s), (center_x, label_y), (250, 250, 245), centered=True)
+                _crisp_text(surface, f"[{npc.title}]", self._f(11, s), (center_x, label_y + round(14 * s)), (255, 220, 0), centered=True)
 
-                # Skill mentor special exclamation mark (JiNengTiShi)
-                if npc.id == "skill":
-                    bounce = math.sin(pygame.time.get_ticks() / 200.0) * 4
-                    mark_y = round(screen_rect.top - 20 + bounce)
-                    pygame.draw.circle(surface, (255, 215, 0), (screen_rect.centerx, mark_y), 9)
-                    pygame.draw.circle(surface, (180, 120, 20), (screen_rect.centerx, mark_y), 9, 2)
-                    _crisp_text(surface, "!", self.fonts[14], (screen_rect.centerx, mark_y), (40, 20, 10), centered=True)
-
-    def _draw_proximity_prompts(self, surface: pygame.Surface) -> None:
+    def _draw_proximity_prompts(self, surface: pygame.Surface, s: float = 1.0) -> None:
         if not self.game or not hasattr(self.game, "player") or not self.game.player:
             return
         px = self.game.player.rect.centerx
 
-        # Door prompt
-        if abs(px - 2460) < 110:
-            prompt_x = 2460 - self.camera_x
+        # Stage-door prompt (the rightmost W entrance)
+        if abs(px - LOBBY_STAGE_PORTAL_X) < 130:
+            prompt_x = LOBBY_STAGE_PORTAL_X - self.camera_x
             prompt_y = GROUND_Y - 180
-            p_box = pygame.Rect(round(prompt_x - 90), prompt_y, 180, 28)
-            pygame.draw.rect(surface, (25, 20, 30, 230), p_box, border_radius=6)
-            pygame.draw.rect(surface, (255, 210, 100), p_box, 2, border_radius=6)
-            _crisp_text(surface, "▼ 传送门 [W/J 出征]", self.fonts[13], p_box.center, (255, 235, 180), centered=True)
+            p_box = scale_rect((round(prompt_x - 90), prompt_y, 180, 28), s)
+            pygame.draw.rect(surface, (25, 20, 30, 230), p_box, border_radius=round(6 * s))
+            pygame.draw.rect(surface, (255, 210, 100), p_box, max(2, round(2 * s)), border_radius=round(6 * s))
+            _crisp_text(surface, "▼ 传送门 [W/J 出征]", self._f(13, s), p_box.center, (255, 235, 180), centered=True)
 
         # NPC prompt
         npc, dist = self.get_nearest_npc(px)
         if npc and dist < 85:
             screen_x = npc.rect.centerx - self.camera_x
-            bubble_y = npc.rect.top - 36
+            bubble_y = npc.rect.top - 66
             text = f"{npc.name} [按 J 交互]"
-            tw, th = self.fonts[13].size(text)
-            b_box = pygame.Rect(round(screen_x - tw / 2 - 10), bubble_y, tw + 20, 26)
-            pygame.draw.rect(surface, (35, 24, 20, 230), b_box, border_radius=6)
-            pygame.draw.rect(surface, (240, 180, 80), b_box, 2, border_radius=6)
-            _crisp_text(surface, text, self.fonts[13], b_box.center, (255, 240, 200), centered=True)
+            f13 = self._f(13, s)
+            tw, _th = f13.size(text)
+            b_box = pygame.Rect(round(screen_x * s - tw / 2 - 10 * s), round(bubble_y * s), tw + round(20 * s), round(26 * s))
+            pygame.draw.rect(surface, (35, 24, 20, 230), b_box, border_radius=round(6 * s))
+            pygame.draw.rect(surface, (240, 180, 80), b_box, max(2, round(2 * s)), border_radius=round(6 * s))
+            _crisp_text(surface, text, f13, b_box.center, (255, 240, 200), centered=True)
 
-    def _draw_hud(self, surface: pygame.Surface) -> None:
-        # Top-left info banner
-        bar_rect = pygame.Rect(16, 14, 380, 38)
-        pygame.draw.rect(surface, (28, 20, 18, 220), bar_rect, border_radius=8)
-        pygame.draw.rect(surface, (140, 95, 50), bar_rect, 2, border_radius=8)
+    def _draw_hud(self, surface: pygame.Surface, s: float = 1.0) -> None:
+        # SelMap.Open closes Play_Interface until the world map is dismissed.
+        if self.active_modal == "sel_map":
+            return
+        bag_open = bool(self.game and getattr(self.game, "bag_modal", None)
+                        and self.game.bag_modal.is_open)
+        blocked = self.active_modal is not None or bag_open
+        if self.game and hasattr(self.game, "hud"):
+            self.game.hud.draw_lobby_status(
+                surface, self.game.player, self.game.inventory, self.hitboxes,
+                self.fonts, dt=getattr(self.game, "_last_dt", 0.0),
+                mouse_pos=self.mouse_pos, bag_open=blocked, ui_scale=s,
+            )
+        self.town_interface.draw(surface, self.hitboxes, self.mouse_pos,
+                                 ui_scale=s, interactive=not blocked)
+        if blocked:
+            for key in tuple(self.hitboxes):
+                if key.startswith(("hud_item_", "hud_skill_")):
+                    self.hitboxes.pop(key, None)
 
-        slot_num = getattr(self.game, "current_slot", 1) if self.game else 1
-        _crisp_text(surface, f"勇者村 · 城镇安全区 [槽位 {slot_num}]", self.fonts[14], (28, 24), (255, 225, 160))
-
-        # Top-middle original Bag button (gap x=404..492; clear of pixel (421, 538) and bottom-right map btn)
-        if self.active_modal is None:
-            if self.game and hasattr(self.game, "hud"):
-                self.game.hud.draw_lobby_bag_button(surface, self.hitboxes, self.fonts, self.mouse_pos)
-            else:
-                bag_btn = pygame.Rect(404, 14, 88, 38)
-                b_hov = bag_btn.collidepoint(self.mouse_pos)
-                self.hitboxes["btn_bag"] = ContentHitbox(bag_btn, border_radius=8, tag="btn_bag")
-                pygame.draw.rect(surface, (84, 46, 24) if b_hov else (38, 25, 20), bag_btn, border_radius=8)
-                pygame.draw.rect(surface, (255, 215, 115) if b_hov else (165, 118, 62), bag_btn, 2 if b_hov else 1, border_radius=8)
-                _crisp_text(surface, "背包[B]", self.fonts[13], bag_btn.center, (255, 228, 155), centered=True)
-
-        # Top-right currency and potions (leaving right margin for hitbox toggle pill)
-        stat_rect = pygame.Rect(WIDTH - 460, 14, 296, 38)
-        pygame.draw.rect(surface, (28, 20, 18, 220), stat_rect, border_radius=8)
-        pygame.draw.rect(surface, (140, 95, 50), stat_rect, 2, border_radius=8)
-        stat_text = f"金币: {self.gold}  |  生命药水: {self.potions['hp']}  |  魔力: {self.potions['mp']}"
-        _crisp_text(surface, stat_text, self.fonts[13], stat_rect.center, (255, 220, 140), centered=True)
-
-        # -------------------------------------------------------------
-        # REQUIRED: Persistent Bottom-Right "地图选择" (Map Selection) Button
-        # -------------------------------------------------------------
-        btn_rect = pygame.Rect(WIDTH - 150, HEIGHT - 56, 134, 44)
-        hovered = btn_rect.collidepoint(self.mouse_pos)
-        self.hitboxes["btn_map_select"] = ContentHitbox(btn_rect, border_radius=8, tag="btn_map_select")
-
-        # Button background with warm medieval golden glow
-        bg_col = (90, 48, 26) if hovered else (52, 28, 20)
-        border_col = (255, 220, 120) if hovered else (190, 135, 65)
-        pygame.draw.rect(surface, bg_col, btn_rect, border_radius=8)
-        pygame.draw.rect(surface, border_col, btn_rect, 2, border_radius=8)
-
-        # Subtle highlight inner edge
-        if hovered:
-            pygame.draw.rect(surface, (255, 240, 180), btn_rect.inflate(-4, -4), 1, border_radius=6)
-
-        _crisp_text(surface, "地图选择 [M]", self.fonts[18], btn_rect.center, (255, 230, 170), centered=True)
-
-    def _draw_modal(self, surface: pygame.Surface) -> None:
+    def _draw_modal(self, surface: pygame.Surface, s: float = 1.0) -> None:
         self.hitboxes.pop("door_hitbox", None)
         self.hitboxes.pop("btn_map_select", None)
         for k in tuple(self.hitboxes):
             if k.startswith("npc_"):
                 self.hitboxes.pop(k, None)
 
-        # Dim overlay
-        dim_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        dim_surf = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
         dim_surf.fill((0, 0, 0, 180))
         surface.blit(dim_surf, (0, 0))
 
         if self.active_modal == "sel_map":
-            self._draw_sel_map_modal(surface)
-        elif self.active_modal == "potion":
-            self._draw_potion_modal(surface)
-        elif self.active_modal == "skill":
-            self._draw_skill_modal(surface)
-        elif self.active_modal == "storage":
-            self._draw_storage_modal(surface)
-        elif self.active_modal == "chief":
-            self._draw_chief_modal(surface)
-        elif self.active_modal == "board":
-            self._draw_board_modal(surface)
-        elif self.active_modal == "equip":
-            self._draw_equip_modal(surface)
-        elif self.active_modal == "explorer":
-            self._draw_explorer_modal(surface)
+            self._draw_sel_map_modal(surface, s)
+            return
 
-    def _draw_sel_map_modal(self, surface: pygame.Surface) -> None:
-        self.sel_map.draw(surface, self.hitboxes, self.fonts, self.mouse_pos)
+        # Render town NPC dialog modals at native HiDPI if s != 1.0
+        if abs(s - 1.0) < 0.005:
+            target = surface
+        else:
+            target = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+
+        if self.active_modal == "potion":
+            self._draw_potion_modal(target)
+        elif self.active_modal == "skill":
+            self._draw_skill_modal(target)
+        elif self.active_modal == "storage":
+            self._draw_storage_modal(target)
+        elif self.active_modal == "chief":
+            self._draw_chief_modal(target)
+        elif self.active_modal == "board":
+            self._draw_board_modal(target)
+        elif self.active_modal == "equip":
+            self._draw_equip_modal(target)
+        elif self.active_modal == "explorer":
+            self._draw_explorer_modal(target)
+
+        if target is not surface:
+            surface.blit(pygame.transform.smoothscale(target, surface.get_size()), (0, 0))
+
+    def _draw_sel_map_modal(self, surface: pygame.Surface, s: float = 1.0) -> None:
+        if abs(s - 1.0) < 0.005:
+            self.sel_map.draw(surface, self.hitboxes, self.fonts, self.mouse_pos)
+            return
+        raw_hbs: dict[str, pygame.Rect] = {}
+        self.sel_map.draw(surface, raw_hbs, self.fonts, scale_point(self.mouse_pos, s))
+        for k, hb in raw_hbs.items():
+            log_r = pygame.Rect(
+                round(hb.x / s),
+                round(hb.y / s),
+                max(1, round(hb.w / s)),
+                max(1, round(hb.h / s)),
+            )
+            self.hitboxes[k] = ContentHitbox(
+                log_r,
+                mask=getattr(hb, "mask", None),
+                border_radius=max(0, round(getattr(hb, "border_radius", 0) / s)),
+                tag=getattr(hb, "tag", k),
+            )
 
     def _draw_potion_modal(self, surface: pygame.Surface) -> None:
         frame = pygame.Rect(180, 70, 600, 400)

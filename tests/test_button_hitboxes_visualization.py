@@ -98,8 +98,11 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         # Persistent bottom-right button
         self.assertIn("btn_map_select", lobby.hitboxes)
         btn = lobby.hitboxes["btn_map_select"]
-        self.assertEqual(btn.bottom, HEIGHT - 12)
-        self.assertEqual(btn.right, WIDTH - 16)
+        # goGame_btn is at (836,470), with canvas offset (14,24) and
+        # original hit-state bounds (1,9,72,67) within that canvas.
+        self.assertEqual(tuple(btn), (851, 503, 72, 67))
+        self.assertIsNotNone(btn.mask)
+        self.assertFalse(btn.collidepoint((922, 503)))
 
         # Open original SelMap world map
         lobby.active_modal = "sel_map"
@@ -146,12 +149,17 @@ class TestButtonHitboxVisualization(unittest.TestCase):
     def test_game_over_and_victory_hitboxes(self):
         self.game.game_state = "GAME_OVER"
         self.game.draw()
-        for expected in ("btn_gameover_restart", "btn_gameover_lobby", "btn_gameover_menu"):
+        for expected in ("btn_gameover_restart", "btn_gameover_lobby"):
             self.assertIn(expected, self.game.menu_hitboxes)
 
         self.game.game_state = "VICTORY"
         self.game.draw()
-        for expected in ("btn_victory_restart", "btn_victory_lobby", "btn_victory_menu"):
+        for expected in ("btn_winshow_retry", "btn_winshow_back", "btn_victory_restart", "btn_victory_lobby"):
+            self.assertIn(expected, self.game.menu_hitboxes)
+
+        self.game.game_state = "LEVEL_CLEAR"
+        self.game.draw()
+        for expected in ("btn_winshow_retry", "btn_winshow_back", "btn_levelclear_lobby"):
             self.assertIn(expected, self.game.menu_hitboxes)
 
     def test_hitbox_pill_toggle(self):
