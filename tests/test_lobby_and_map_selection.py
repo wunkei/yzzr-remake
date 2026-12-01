@@ -1,6 +1,8 @@
 """Unit and integration tests for Town Lobby (勇者村) and Map Selection (SelMap)."""
 
 import os
+from pathlib import Path
+import tempfile
 import unittest
 import pygame
 
@@ -10,6 +12,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 from main import Game, WIDTH, HEIGHT, GROUND_Y, LOBBY_GROUND_Y
 from lobby import LobbyScene, LOBBY_WORLD_WIDTH
+from save_state import save_game
 
 
 class LobbyAndMapSelectionTests(unittest.TestCase):
@@ -88,14 +91,18 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         game = self.game
         game.enter_lobby(slot=2)
         lobby = game.lobby
+        lobby.progression.record_clear(1, "普通")
+        lobby.progression.record_clear(2, "普通")
         lobby.active_modal = "sel_map"
         lobby.sel_map.open(1)
         surf = pygame.Surface((WIDTH, HEIGHT))
         lobby.draw(surf)
 
-        # Page 1 (勇者大陆) shows M0 (艾格林) + M1..M9 organic landmark hitboxes + navigation buttons
-        for st_id in range(1, 10):
+        # Only the three implemented, unlocked stages accept input.
+        for st_id in (1, 2, 7):
             self.assertIn(f"stage_node_{st_id}", lobby.hitboxes)
+        for st_id in (3, 4, 5, 6, 8, 9):
+            self.assertNotIn(f"stage_node_{st_id}", lobby.hitboxes)
         self.assertIn("m0_town", lobby.hitboxes)
         self.assertIn("sel_map_back", lobby.hitboxes)
         self.assertIn("sel_map_next", lobby.hitboxes)
@@ -112,7 +119,7 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         lobby.draw(surf)
         self.assertIn("nandu_card_1", lobby.hitboxes)
         self.assertIn("nandu_card_2", lobby.hitboxes)
-        self.assertIn("nandu_card_3", lobby.hitboxes)
+        self.assertNotIn("nandu_card_3", lobby.hitboxes)
         self.assertIn("nandu_close", lobby.hitboxes)
         self.assertIn("nandu_drop_0", lobby.hitboxes)
 
@@ -161,6 +168,9 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         self.assertIn((1, 5), game.submap_surfaces)
 
         # 2. Return to lobby, select Stage 2 via keyboard shortcut '2' and confirm via Enter -> jump to Level 2
+        lobby.progression.record_clear(1, "普通")
+        lobby.progression.record_clear(2, "普通")
+        lobby.progression.record_clear(2, "困难")
         game.enter_lobby(slot=1)
         game.handle_key(pygame.K_m)
         self.assertEqual(lobby.active_modal, "sel_map")
@@ -177,7 +187,7 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         self.assertIn((2, 3), game.submap_surfaces)
         self.assertIn((2, 5), game.submap_surfaces)
 
-    def test_13_sel_map_continent_pages_challenge_and_special_dungeons(self):
+    def test_13_original_navigation_preserves_three_stage_scope(self):
         game = self.game
         game.enter_lobby(slot=1)
         lobby = game.lobby
@@ -192,57 +202,31 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         self.assertEqual(lobby.sel_map.page, 2)
         self.assertEqual(lobby.map_page, 2)
         lobby.draw(surf)
-        for st_id in (10, 11, 12, 13, 14, 15, 16, 17, 18, 19):
-            self.assertIn(f"stage_node_{st_id}", lobby.hitboxes)
-
-        # Toggle Challenge Mode hides M17 (炼狱) per SelMap.as
-        ch_hb = lobby.hitboxes["sel_map_challenge"]
-        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=ch_hb.center))
+        self.assertFalse(any(key.startswith("stage_node_") for key in lobby.hitboxes))
+        self.assertFalse(any(key.startswith("sel_map_page_") for key in lobby.hitboxes))
+        prev_hb = lobby.hitboxes["sel_map_prev"]
+        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=prev_hb.center))
+        self.assertEqual(lobby.sel_map.page, 1)
+        lobby.draw(surf)
+        challenge = lobby.hitboxes["sel_map_challenge"]
+        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=challenge.center))
         self.assertTrue(lobby.sel_map.challenge_mode)
         lobby.draw(surf)
-        self.assertNotIn("stage_node_17", lobby.hitboxes)
-
-        # Toggle Challenge Mode off and open M17 (炼狱 -> Sel_NanDu4)
-        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=ch_hb.center))
-        self.assertFalse(lobby.sel_map.challenge_mode)
-        lobby.draw(surf)
-        m17_hb = lobby.hitboxes["stage_node_17"]
-        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=m17_hb.center))
-        self.assertEqual(lobby.sel_map.sub_panel, "lianyu")
-        lobby.draw(surf)
-        self.assertIn("special_stage_17", lobby.hitboxes)
-
-        # ESC closes sub-panel back to world map first, second ESC closes SelMap
-        lobby.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+        node = lobby.hitboxes["stage_node_1"]
+        result = lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=node.center))
+        self.assertIsNone(result)
         self.assertIsNone(lobby.sel_map.sub_panel)
-        self.assertEqual(lobby.active_modal, "sel_map")
-
-        # Navigate to Page 3 (失落大陆) & Page 4 (暗黑神殿 via 时空之门)
-        lobby.draw(surf)
-        tab3 = lobby.hitboxes["sel_map_page_3"]
-        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tab3.center))
-        self.assertEqual(lobby.sel_map.page, 3)
-        lobby.draw(surf)
-        self.assertIn("stage_node_51", lobby.hitboxes)
-        self.assertIn("stage_node_81", lobby.hitboxes)
-
-        tab4 = lobby.hitboxes["sel_map_page_4"]
-        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tab4.center))
-        self.assertEqual(lobby.sel_map.sub_panel, "anhei_gate")
-        lobby.draw(surf)
-        enter_p4 = lobby.hitboxes["anhei_enter_page4"]
-        lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=enter_p4.center))
-        self.assertEqual(lobby.sel_map.page, 4)
-        lobby.draw(surf)
-        self.assertIn("stage_node_4001", lobby.hitboxes)
+        self.assertEqual(lobby.toast_message, "挑战模式暂未开放")
+        self.assertEqual(game.game_state, "LOBBY")
+        lobby.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_1))
+        self.assertIsNone(lobby.sel_map.sub_panel)
 
     def test_14_sel_nandu_star_gating_locks_higher_difficulties(self):
         game = self.game
         game.enter_lobby(slot=1)
         lobby = game.lobby
         lobby.active_modal = "sel_map"
-        lobby.sel_map.stage_stars[3] = 1  # Only 1-star unlocked on stage 3 (冰雪废墟)
-        lobby.sel_map.open_stage_nandu(3)
+        lobby.sel_map.open_stage_nandu(1)
         surf = pygame.Surface((WIDTH, HEIGHT))
         lobby.draw(surf)
 
@@ -334,8 +318,10 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         game.handle_key(pygame.K_ESCAPE)
         self.assertEqual(game.game_state, "PAUSED")
 
-        # Press T to return to town lobby
-        game.handle_key(pygame.K_t)
+        # Resume, then use the original menu's return-to-town action.
+        game._handle_pointer_down((400, 300))
+        game._handle_pointer_up((400, 300))
+        game._system_menu_action("town")
         self.assertEqual(game.game_state, "LOBBY")
         self.assertEqual(game.current_slot, 1)
 
@@ -355,8 +341,12 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
 
     def test_11_start_screen_load_slot_enters_lobby(self):
         game = self.game
-        game.game_state = "START_SCREEN"
-        game.handle_start_action("load_slot_4")
+        with tempfile.TemporaryDirectory() as directory:
+            game.save_path = Path(directory) / "slots.json"
+            game.enter_lobby(slot=4)
+            save_game(game, game.save_path, 4)
+            game.game_state = "START_SCREEN"
+            game.handle_start_action("load_slot_4")
         self.assertEqual(game.game_state, "LOBBY")
         self.assertEqual(game.current_slot, 4)
 

@@ -1,0 +1,172 @@
+{
+  "source_sha256": "210f04a0aeb8880d09605808a2857f22d3a5e10b6b11627967c52d3e11425cca",
+  "fps": 27,
+  "controls": {
+    "reset": {
+      "symbol_id": 6691,
+      "position": [
+        74.0,
+        460.0
+      ],
+      "states": {
+        "up": {
+          "image": "reset_up.png",
+          "offset": [
+            20.0,
+            16.0
+          ]
+        },
+        "over": {
+          "image": "reset_over.png",
+          "offset": [
+            18.0,
+            9.0
+          ]
+        },
+        "down": {
+          "image": "reset_down.png",
+          "offset": [
+            20.0,
+            16.0
+          ]
+        },
+        "hit": {
+          "image": "reset_hit.png",
+          "offset": [
+            20.0,
+            16.0
+          ]
+        }
+      }
+    },
+    "confirm": {
+      "symbol_id": 6695,
+      "position": [
+        705.0,
+        456.3
+      ],
+      "states": {
+        "up": {
+          "image": "confirm_up.png",
+          "offset": [
+            6.0,
+            17.0
+          ]
+        },
+        "over": {
+          "image": "confirm_over.png",
+          "offset": [
+            4.0,
+            10.0
+          ]
+        },
+        "down": {
+          "image": "confirm_down.png",
+          "offset": [
+            6.0,
+            17.0
+          ]
+        },
+        "hit": {
+          "image": "confirm_hit.png",
+          "offset": [
+            6.0,
+            17.0
+          ]
+        }
+      }
+    },
+    "sword": {
+      "symbol_id": 6800,
+      "position": [
+        23.0,
+        25.7
+      ],
+      "states": {
+        "up": {
+          "image": "sword_up.png",
+          "offset": [
+            15.474999999999994,
+            13.849999999999994
+          ]
+        },
+        "over": {
+          "image": "sword_over.png",
+          "offset": [
+            9.474999999999994,
+            8.849999999999994
+          ]
+        }
+      }
+    },
+    "staff": {
+      "symbol_id": 6970,
+      "position": [
+        220.3,
+        136.35
+      ],
+      "states": {
+        "up": {
+          "image": "staff_up.png",
+          "offset": [
+            20.849999999999994,
+            34.75
+          ]
+        },
+        "over": {
+          "image": "staff_over.png",
+          "offset": [
+            14.849999999999994,
+            28.75
+          ]
+        }
+      }
+    },
+    "fist": {
+      "symbol_id": 6879,
+      "position": [
+        531.0,
+        138.9
+      ],
+      "states": {
+        "up": {
+          "image": "fist_up.png",
+          "offset": [
+            13.975000000000009,
+            88.57499999999999
+          ]
+        },
+        "over": {
+          "image": "fist_over.png",
+          "offset": [
+            13.975000000000009,
+            81.57499999999999
+          ]
+        }
+      }
+    },
+    "dao": {
+      "symbol_id": 7018,
+      "position": [
+        852.5,
+        211.0
+      ],
+      "states": {
+        "up": {
+          "image": "dao_up.png",
+          "offset": [
+            -72.19999999999999,
+            -160.52499999999998
+          ]
+        },
+        "over": {
+          "image": "dao_over.png",
+          "offset": [
+            -78.19999999999999,
+            -167.52499999999998
+          ]
+        }
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@
 2. Weapon selection (SetProfession / WQ_Interface) for left and right hand weapons.
 """
 
+import json
 from pathlib import Path
 from typing import Callable, Sequence
 import pygame
@@ -206,15 +207,6 @@ class OpeningCutscene:
             centered=True,
         )
 
-        # Prompt hint at bottom
-        _crisp_text(
-            self.canvas,
-            "按 空格 / 回车 / Esc 或点击右上角跳过序章动画",
-            self.fonts[16],
-            scale_point((STAGE_SIZE[0] // 2, STAGE_SIZE[1] - 30), s),
-            (180, 170, 160),
-            centered=True,
-        )
         return self.canvas
 
     def handle_click(self, point: tuple[int, int]) -> str | None:
@@ -242,7 +234,7 @@ class WeaponSelectionScreen:
 
     AVAILABLE_WEAPON_IDS = frozenset({0})
     LOCKED_WEAPONS = {1: "法杖", 2: "拳套", 3: "忍刀"}
-    SELECTED_SWORD_OFFSET = (-77, -74)
+    SELECTED_SWORD_OFFSET = (-76.525, -74.45)
 
     def __init__(
         self,
@@ -259,6 +251,7 @@ class WeaponSelectionScreen:
         self.on_back = on_back
         self.hitboxes: dict[str, pygame.Rect] = {}
         self.mouse_position: tuple[int, int] | None = None
+        self._pointer_capture: tuple[str, tuple[int | None, int | None]] | None = None
 
         # Selection state: only Giant Sword (0) is playable in this build.
         self.selected_left: int | None = None
@@ -268,7 +261,7 @@ class WeaponSelectionScreen:
         self.anim_playing: bool = False
         self.anim_time: float = 0.0
         self.anim_frame_idx: int = 0
-        self.anim_fps: float = 30.0
+        self.anim_fps: float = 27.0
 
         self.reset_anim_playing: bool = False
         self.reset_anim_time: float = 0.0
@@ -276,34 +269,7 @@ class WeaponSelectionScreen:
 
         self.toast_msg: str | None = None
         self.toast_timer: float = 0.0
-        self._last_tick: int = 0
-
-        # Base panel artwork
-        self.panel_img: pygame.Surface | None = None
-        panel_path = ONBOARDING_DIR / "wq_panel.png"
-        if panel_path.is_file():
-            try:
-                self.panel_img = pygame.image.load(str(panel_path)).convert_alpha()
-            except Exception:
-                self.panel_img = None
-
-        # Sword static state images
-        self.sword_idle_img: pygame.Surface | None = None
-        idle_path = ONBOARDING_DIR / "sword_idle.png"
-        if idle_path.is_file():
-            try:
-                self.sword_idle_img = pygame.image.load(str(idle_path)).convert_alpha()
-            except Exception:
-                self.sword_idle_img = None
-
-        self.sword_hover_img: pygame.Surface | None = None
-        hover_path = ONBOARDING_DIR / "sword_hover.png"
-        if hover_path.is_file():
-            try:
-                self.sword_hover_img = pygame.image.load(str(hover_path)).convert_alpha()
-            except Exception:
-                self.sword_hover_img = None
-
+        # Selected sword art is separate from the idle/hover source clips.
         self.sword_active_img: pygame.Surface | None = None
         active_path = ONBOARDING_DIR / "sword_active.png"
         if active_path.is_file():
@@ -338,81 +304,31 @@ class WeaponSelectionScreen:
         if not self.anim_frames and self.sword_active_img is not None:
             self.anim_frames = [self.sword_active_img]
 
+        interaction_dir = ONBOARDING_DIR / "interactions"
+        self.interaction_manifest = json.loads((interaction_dir / "manifest.json").read_text(encoding="utf-8"))
+        self.control_images = {}
+        for name, control in self.interaction_manifest["controls"].items():
+            for state, frame in control["states"].items():
+                self.control_images[name, state] = pygame.image.load(str(interaction_dir / frame["image"])).convert_alpha()
+        self.panel_img = pygame.image.load(str(interaction_dir / "background.png")).convert_alpha()
         # Content-aware hitboxes with exact masks and tight visual bounds
         self._init_hitboxes()
 
+    def _control_position(self, name: str, state: str) -> tuple[float, float]:
+        control = self.interaction_manifest["controls"][name]
+        x, y = control["position"]
+        ox, oy = control["states"][state]["offset"]
+        return x + ox, y + oy
+
     def _init_hitboxes(self) -> None:
-        def placed_mask(
-            rect: pygame.Rect,
-            surface: pygame.Surface | None,
-            artwork_pos: tuple[int, int],
-        ) -> pygame.mask.Mask:
-            """Place an original cropped sprite in a padded hitbox surface."""
-            target = pygame.Surface(rect.size, pygame.SRCALPHA)
-            if surface is not None:
-                bbox = surface.get_bounding_rect(min_alpha=15)
-                if bbox.width > 0 and bbox.height > 0:
-                    cropped = surface.subsurface(bbox)
-                    target.blit(cropped, (artwork_pos[0] - rect.left, artwork_pos[1] - rect.top))
-            return pygame.mask.from_surface(target, 15)
-
-        # These positions are the visible sprite bounds in WQ_Interface.  The
-        # masks come from the original MovieClip artwork, so transparent space
-        # inside these compatibility rectangles is not clickable.
-        w0_rect = pygame.Rect(32, 40, 220, 395)
-        self.hitboxes["weapon_0"] = ContentHitbox(
-            w0_rect, mask=placed_mask(w0_rect, self.sword_idle_img, (40, 40)), tag="weapon_0"
-        )
-
-        staff_path = ONBOARDING_DIR / "staff.png"
-        fist_path = ONBOARDING_DIR / "fist.png"
-        dao_path = ONBOARDING_DIR / "dao.png"
-        def load_optional(path: Path) -> pygame.Surface | None:
-            try:
-                return pygame.image.load(str(path)).convert_alpha() if path.is_file() else None
-            except Exception:
-                return None
-
-        staff_img = load_optional(staff_path)
-        fist_img = load_optional(fist_path)
-        dao_img = load_optional(dao_path)
-
-        # zhang (staff), quan (fist), and dao use their exact frame-1 silhouettes.
-        w1_rect = pygame.Rect(230, 172, 210, 308)
-        self.hitboxes["weapon_1"] = ContentHitbox(
-            w1_rect, mask=placed_mask(w1_rect, staff_img, (241, 171)), tag="weapon_1"
-        )
-        w2_rect = pygame.Rect(530, 228, 210, 297)
-        self.hitboxes["weapon_2"] = ContentHitbox(
-            w2_rect, mask=placed_mask(w2_rect, fist_img, (546, 228)), tag="weapon_2"
-        )
-        w3_rect = pygame.Rect(755, 52, 184, 420)
-        self.hitboxes["weapon_3"] = ContentHitbox(
-            w3_rect, mask=placed_mask(w3_rect, dao_img, (780, 51)), tag="weapon_3"
-        )
-
-        # Flash SimpleButtons expose their own 4_hittest artwork.  Preserve its
-        # aspect ratio and match the original panel placement, including each
-        # sign's wooden post.
-        def button_hitbox(
-            filename: str,
-            size: tuple[int, int],
-            position: tuple[int, int],
-            tag: str,
-        ) -> ContentHitbox:
-            try:
-                image = pygame.image.load(str(ONBOARDING_DIR / filename)).convert_alpha()
-                image = pygame.transform.smoothscale(image, size)
-                return ContentHitbox.from_surface(image, position, min_alpha=15, tag=tag)
-            except Exception:
-                return ContentHitbox((*position, *size), tag=tag)
-
-        self.hitboxes["reset"] = button_hitbox(
-            "reset_hittest.png", (149, 131), (84, 449), "reset"
-        )
-        self.hitboxes["confirm"] = button_hitbox(
-            "confirm_hittest.png", (146, 131), (702, 449), "confirm"
-        )
+        # SetProfession disables mouseChildren and uses each source clip's
+        # silhouette. SimpleButtons supply their independent hit-test state.
+        for name, key in (("sword", "weapon_0"), ("staff", "weapon_1"),
+                          ("fist", "weapon_2"), ("dao", "weapon_3"),
+                          ("reset", "reset"), ("confirm", "confirm")):
+            state = "hit" if name in ("reset", "confirm") else "up"
+            position = tuple(round(value) for value in self._control_position(name, state))
+            self.hitboxes[key] = ContentHitbox.from_surface(self.control_images[name, state], position, tag=key)
 
     def set_render_scale(self, scale: float) -> None:
         scale = max(0.5, round(float(scale), 3))
@@ -427,40 +343,8 @@ class WeaponSelectionScreen:
         self.toast_msg = msg
         self.toast_timer = duration
 
-    def _draw_mask_effect(
-        self,
-        hitbox: ContentHitbox,
-        color: tuple[int, int, int],
-        *,
-        fill_alpha: int = 0,
-        outline_alpha: int = 200,
-        outline_width: int = 2,
-    ) -> None:
-        """Draw hover/selection feedback along the actual hit mask silhouette."""
-        s = self.render_scale
-        phys_hb = scale_rect(hitbox, s)
-        lw = max(1, round(outline_width * s))
-        if hitbox.mask is None:
-            pygame.draw.rect(self.canvas, (*color, outline_alpha), phys_hb, lw)
-            return
-        if fill_alpha:
-            fill = hitbox.mask.to_surface(
-                setcolor=(*color, fill_alpha), unsetcolor=(0, 0, 0, 0)
-            )
-            if fill.get_size() != phys_hb.size:
-                fill = pygame.transform.smoothscale(fill, phys_hb.size)
-            self.canvas.blit(fill, phys_hb.topleft)
-        outline = hitbox.mask.outline()
-        if len(outline) >= 2:
-            pygame.draw.lines(
-                self.canvas,
-                (*color, outline_alpha),
-                True,
-                [(round((hitbox.left + x) * s), round((hitbox.top + y) * s)) for x, y in outline],
-                lw,
-            )
-
     def select_weapon(self, weapon_id: int) -> str | None:
+        self._pointer_capture = None
         if weapon_id not in self.AVAILABLE_WEAPON_IDS:
             name = WEAPON_NAMES.get(weapon_id, "该武器")
             self.show_toast(f"【{name}】暂未开放，当前版本仅支持【剑士】职业")
@@ -472,10 +356,11 @@ class WeaponSelectionScreen:
         self.anim_playing = True
         self.anim_time = 0.0
         self.anim_frame_idx = 0
-        self.show_toast("已选择【巨剑】！点击右下角【确定】开始指导关卡")
+        self.toast_msg, self.toast_timer = None, 0
         return "weapon_0"
 
     def reset_selection(self) -> None:
+        self._pointer_capture = None
         self.selected_left = None
         self.selected_right = None
         self.anim_playing = False
@@ -487,9 +372,10 @@ class WeaponSelectionScreen:
             self.reset_frame_idx = 0
         else:
             self.reset_anim_playing = False
-        self.show_toast("已重置选择，请点击巨剑选择初始武器")
+        self.toast_msg, self.toast_timer = None, 0
 
     def confirm(self) -> bool:
+        self._pointer_capture = None
         if self.selected_left is None:
             self.selected_left = 0
             self.selected_right = 0
@@ -530,14 +416,6 @@ class WeaponSelectionScreen:
         s = self.render_scale
         self.mouse_position = mouse_position
 
-        # Tick animation/toast if update() was not called directly by the main loop
-        now = pygame.time.get_ticks()
-        if self._last_tick > 0:
-            elapsed = (now - self._last_tick) / 1000.0
-            if 0.0 < elapsed < 0.2:
-                self.update(elapsed)
-        self._last_tick = now
-
         # 1. Base panel (all weapons displayed naturally without any covers)
         if self.panel_img:
             self.canvas.blit(scale_surface_cached(self.panel_img, self.canvas.get_size()), (0, 0))
@@ -565,116 +443,65 @@ class WeaponSelectionScreen:
                 _blit_sword(self.sword_active_img)
             elif self.anim_frames:
                 _blit_sword(self.anim_frames[-1])
-        elif hovered_sword and self.sword_hover_img:
-            _blit_sword(self.sword_hover_img)
 
-        # 3. Visible button effective areas & interactive frames
-        weapon_meta = [
-            ("weapon_0", "【巨剑】剑士已配置", (255, 220, 100), is_sword_selected),
-            ("weapon_1", "【法杖】暂未开放", (160, 170, 190), False),
-            ("weapon_2", "【拳套】暂未开放", (160, 170, 190), False),
-            ("weapon_3", "【隐刃】暂未开放", (160, 170, 190), False),
-        ]
-        for w_key, label, col, is_sel in weapon_meta:
-            w_rect = self.hitboxes[w_key]
-            hovered = mouse_position is not None and w_rect.collidepoint(mouse_position)
-            if hovered or is_sel:
-                fill_alpha = 40 if is_sel else 25
-                border_alpha = 230 if is_sel else 180
-                self._draw_mask_effect(w_rect, col, fill_alpha=fill_alpha, outline_alpha=border_alpha)
-                badge_text = label + (" ★已选" if is_sel else "")
-                b_surf = self.fonts[14].render(badge_text, True, col)
-                bw, bh = b_surf.get_size()
-                pad_x, pad_y = round(8 * s), round(3 * s)
-                cx_p, bot_p = round(w_rect.centerx * s), round(w_rect.bottom * s)
-                b_rect = pygame.Rect(cx_p - bw // 2 - pad_x, bot_p - bh - round(8 * s), bw + pad_x * 2, bh + pad_y * 2)
-                pygame.draw.rect(self.canvas, (24, 18, 16, 230), b_rect, border_radius=round(4 * s))
-                pygame.draw.rect(self.canvas, col, b_rect, max(1, round(s)), border_radius=round(4 * s))
-                self.canvas.blit(b_surf, (b_rect.x + pad_x, b_rect.y + pad_y))
-            else:
-                self._draw_mask_effect(w_rect, (110, 80, 50), outline_alpha=100, outline_width=1)
+        # The source switches unselected weapon clips between frames 1 / 2.
+        # Render the base weapon even when unhovered because the clean panel
+        # deliberately omits all interactive children.
+        if not (self.anim_playing or self.reset_anim_playing or is_sword_selected):
+            self._draw_control("sword", "over" if hovered_sword else "up")
+        for name, key in (("staff", "weapon_1"), ("fist", "weapon_2"), ("dao", "weapon_3")):
+            hovered = mouse_position is not None and self.hitboxes[key].collidepoint(mouse_position)
+            self._draw_control(name, "over" if hovered else "up")
+        for name in ("reset", "confirm"):
+            hovered = mouse_position is not None and self.hitboxes[name].collidepoint(mouse_position)
+            pressed = hovered and self._pointer_capture == (name, self._pointer_context())
+            state = "down" if pressed else "over" if hovered else "up"
+            self._draw_control(name, state)
 
-        # 3b. Reset and Confirm wood sign buttons effective area display
-        for b_name, _b_label, b_color in [
-            ("reset", "重置选择", (255, 210, 110)),
-            ("confirm", "确认启程", (255, 225, 120)),
-        ]:
-            raw_rect = self.hitboxes[b_name]
-            hovered = mouse_position is not None and raw_rect.collidepoint(mouse_position)
-            if hovered:
-                self._draw_mask_effect(raw_rect, b_color, fill_alpha=45, outline_alpha=240)
-            else:
-                self._draw_mask_effect(raw_rect, (150, 110, 65), outline_alpha=180, outline_width=1)
-
-        # 4. Top-left status panel
-        phys_cover = scale_rect((8, 6, 195, 62), s)
-        cover = pygame.Surface(phys_cover.size, pygame.SRCALPHA)
-        cover.fill((16, 12, 14, 210))
-        pygame.draw.rect(cover, (120, 90, 60, 200), cover.get_rect(), max(1, round(s)), border_radius=round(6 * s))
-        self.canvas.blit(cover, phys_cover.topleft)
-
-        if is_sword_selected:
-            _crisp_text(
-                self.canvas,
-                "玩家1已选择：【巨剑】",
-                self.fonts[15],
-                scale_point((14, 12), s),
-                (255, 225, 90),
-                shadow=(15, 10, 5),
-            )
-            _crisp_text(
-                self.canvas,
-                "单人模式 · 双持巨剑出战",
-                self.fonts[14],
-                scale_point((14, 36), s),
-                (225, 215, 195),
-            )
-        else:
-            _crisp_text(
-                self.canvas,
-                "玩家1正在选择武器…",
-                self.fonts[15],
-                scale_point((14, 12), s),
-                (255, 220, 110),
-                shadow=(15, 10, 5),
-            )
-            _crisp_text(
-                self.canvas,
-                "请点击巨剑 [1] 选择",
-                self.fonts[14],
-                scale_point((14, 36), s),
-                (200, 190, 180),
-            )
-
-        # 5. Bottom prompt / toast notification bar
+        # Original WQ_Interface.txt_1, without a custom status panel.
+        _crisp_text(self.canvas, "玩家1已选择：剑" if is_sword_selected else "玩家1正在选择武器…",
+                    self.fonts[12], scale_point((8, 9), s), (255, 255, 0))
         if self.toast_msg and self.toast_timer > 0:
-            msg = self.toast_msg
-            border_color = (255, 200, 80)
-            text_color = (255, 235, 180)
-        elif is_sword_selected:
-            msg = "已选择巨剑，点击右下角【确定】或按 Enter 开始指导关卡！"
-            border_color = (200, 160, 80)
-            text_color = (255, 230, 170)
-        else:
-            msg = "当前版本仅开放【剑士】职业，点击巨剑或按 1 选择"
-            border_color = (140, 110, 75)
-            text_color = (220, 210, 190)
-
-        trect = scale_rect((STAGE_SIZE[0] // 2 - 240, 536 - 16, 480, 32), s)
-        pygame.draw.rect(self.canvas, (24, 16, 18), trect, border_radius=round(6 * s))
-        pygame.draw.rect(self.canvas, border_color, trect, max(2, round(2 * s)), border_radius=round(6 * s))
-        _crisp_text(
-            self.canvas,
-            msg,
-            self.fonts[14],
-            trect.center,
-            text_color,
-            centered=True,
-        )
+            _crisp_text(self.canvas, self.toast_msg, self.fonts[14],
+                        scale_point((480, 400), s), (255, 235, 180), centered=True,
+                        shadow=(24, 16, 18))
 
         return self.canvas
 
+    def _draw_control(self, name: str, state: str) -> None:
+        image = self.control_images[name, state]
+        size = tuple(max(1, round(value * self.render_scale)) for value in image.get_size())
+        self.canvas.blit(scale_surface_cached(image, size),
+                         scale_point(self._control_position(name, state), self.render_scale))
+
+    def _pointer_context(self) -> tuple[int | None, int | None]:
+        return self.selected_left, self.selected_right
+
+    def _pointer_target(self, position: tuple[int, int] | None) -> str | None:
+        if position is None or not pygame.Rect((0, 0), STAGE_SIZE).collidepoint(position):
+            return None
+        return next((name for name in ("confirm", "reset", "weapon_0", "weapon_1", "weapon_2", "weapon_3")
+                     if self.hitboxes[name].collidepoint(position)), None)
+
+    def pointer_down(self, position: tuple[int, int] | None) -> bool:
+        self.mouse_position = position
+        target = self._pointer_target(position)
+        self._pointer_capture = (target, self._pointer_context()) if target else None
+        return target is not None
+
+    def pointer_up(self, position: tuple[int, int] | None) -> str | None:
+        capture, self._pointer_capture = self._pointer_capture, None
+        self.mouse_position = position
+        if capture is not None and capture[1] == self._pointer_context() and self._pointer_target(position) == capture[0]:
+            return self.handle_click(position)
+        return None
+
+    def cancel_pointer(self) -> None:
+        self._pointer_capture = None
+        self.mouse_position = None
+
     def handle_click(self, point: tuple[int, int]) -> str | None:
+        self._pointer_capture = None
         # Confirm sign takes precedence
         if self.hitboxes["confirm"].collidepoint(point):
             if self.confirm():
@@ -689,34 +516,16 @@ class WeaponSelectionScreen:
         if self.hitboxes["weapon_0"].collidepoint(point):
             return self.select_weapon(0)
 
-        # Other weapons (unselectable, displays toast)
-        # The original SetProfession script binds zhang and quan here.  dao
-        # (the fourth artwork) has no MouseEvent.CLICK listener in Flash.
-        for locked_id in (1, 2):
+        # v19200 binds all four clips; unsupported professions retain a
+        # concise unavailable response without selecting unimplemented play.
+        for locked_id in (1, 2, 3):
             if self.hitboxes[f"weapon_{locked_id}"].collidepoint(point):
                 return self.select_weapon(locked_id)
 
         return None
 
     def handle_key(self, key: int) -> str | None:
-        if key == pygame.K_1:
-            return self.select_weapon(0)
-        elif key in (pygame.K_2, pygame.K_3, pygame.K_4):
-            key_map = {pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}
-            return self.select_weapon(key_map[key])
-        elif key == pygame.K_r:
-            self.reset_selection()
-            return "reset"
-        elif key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
-            if self.confirm():
-                return "confirm"
-        elif key == pygame.K_ESCAPE:
-            if self.on_back:
-                self.on_back()
-            return "back"
-        return None
-
-    def handle_key(self, key: int) -> str | None:
+        self.cancel_pointer()
         if key == pygame.K_1:
             return self.select_weapon(0)
         elif key in (pygame.K_2, pygame.K_3, pygame.K_4):

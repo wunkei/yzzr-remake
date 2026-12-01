@@ -670,8 +670,6 @@ class InventoryState:
         if item.cooldown > 0:
             self.cooldowns[cd_key] = item.cooldown
         self.sync_to_lobby(lobby)
-        if show_toast:
-            show_toast(f"已使用 {item.name}")
         return True
 
     def use_quick_slot(
@@ -1357,7 +1355,7 @@ class OriginalHUD:
                     if slot_rect.collidepoint(mouse_pos):
                         self._hovered_tooltip = (
                             item.name,
-                            [item.description, f"当前数量: {count}  |  左键点击或按 [{idx + 1}] 使用"],
+                            [item.description, f"当前数量: {count}"],
                             QUALITY_COLORS.get(item.quality, (255, 220, 120)),
                         )
 
@@ -1368,7 +1366,9 @@ class OriginalHUD:
                     pygame.draw.rect(surface, (212, 165, 62), slot_rect, max(1, _s(1)), border_radius=max(2, _s(4)))
                 if hovered:
                     pygame.draw.rect(surface, (255, 232, 130), slot_rect, max(1, _s(1)), border_radius=max(2, _s(4)))
-                _safe_crisp_text(surface, str(idx + 1), f_tiny, (slot_rect.x + _s(3), slot_rect.y + _s(1)), (255, 232, 150))
+                bindings = getattr(player, 'key_bindings', None)
+                key_label = pygame.key.name(bindings[11 + idx]).upper() if bindings else str(idx + 1)
+                _safe_crisp_text(surface, key_label, f_tiny, (slot_rect.x + _s(3), slot_rect.y + _s(1)), (255, 232, 150))
 
             # --- Step 9 (Play1_mc d126..138): Original 4 Buff sprites below quick slots ---
             self._draw_status_badges(surface, player, fonts, mouse_pos, px, py, scale, cfg)
@@ -1650,6 +1650,9 @@ class OriginalHUD:
 
             if idx < len(SKILL_SLOTS_META):
                 k_name, s_name, s_type, mp_cost = SKILL_SLOTS_META[idx]
+                bindings = getattr(player, 'key_bindings', None)
+                if bindings:
+                    k_name = pygame.key.name(bindings[7 + idx]).upper()
                 hitboxes[f"hud_skill_{idx}"] = ContentHitbox(slot_rect, border_radius=max(2, round(4 * s)), tag=f"hud_skill_{idx}")
 
                 icon = ASSETS.surfaces.get(f"hud/skill_icon_{idx + 1}")
@@ -1697,41 +1700,25 @@ class OriginalHUD:
         *,
         ui_scale: float = 1.0,
     ) -> None:
-        """Render bottom-right _Move_mc2 action bar (宠物 / 背包 / 系统 / 商城) at crisp HiDPI resolution."""
+        """Draw the same source _Move_mc2 dock and hit states used in town."""
+        from town_ui import OriginalTownInterface
         s = max(0.5, float(ui_scale))
-        ASSETS.ensure_loaded()
-        sw, sh = surface.get_size()
-        dock_bg = ASSETS.surfaces.get("hud/dock_bg")
-        dx = sw - round(269 * s)
-        dy = sh - round(44 * s)
-        if dock_bg is not None:
-            bg_sz = (max(1, round(dock_bg.get_width() * s)), max(1, round(dock_bg.get_height() * s)))
-            surface.blit(scale_surface_cached(dock_bg, bg_sz), (dx, dy))
-
-        f_tiny = get_scaled_cjk_font(10, s) if abs(s - 1.0) > 0.02 else _get_ui_font(10, fonts[min(fonts)])
-        buttons = (
-            ("dock_pet", "hud/dock_pet", "hud/dock_pet_hover", (dx + round(32 * s), dy + round(10 * s)), "宠物 (敬请期待)"),
-            ("dock_bag", "hud/dock_bag", "hud/dock_bag_hover", (dx + round(94 * s), dy + round(10 * s)), "打开背包 [B]"),
-            ("dock_sys", "hud/dock_sys", "hud/dock_sys_hover", (dx + round(156 * s), dy + round(10 * s)), "系统菜单 [Esc]"),
-            ("dock_shop", "hud/dock_shop", "hud/dock_shop_hover", (dx + round(220 * s), dy + round(8 * s)), "城镇商店"),
-        )
-        for tag, k_up, k_hov, center, tip in buttons:
-            bw, bh = round(56 * s), round(48 * s)
-            btn_rect = pygame.Rect(center[0] - bw // 2, center[1] - bh // 2, bw, bh)
-            hitboxes[tag] = ContentHitbox(btn_rect, border_radius=max(2, round(6 * s)), tag=tag)
-            hovered = btn_rect.collidepoint(mouse_pos)
-            img = ASSETS.surfaces.get(k_hov if hovered else k_up) or ASSETS.surfaces.get(k_up)
-            if img is not None:
-                im_sz = (max(1, round(img.get_width() * s)), max(1, round(img.get_height() * s)))
-                scaled_im = scale_surface_cached(img, im_sz)
-                surface.blit(scaled_im, scaled_im.get_rect(center=center))
-            if tag == "dock_bag":
-                _safe_crisp_text(surface, "B", f_tiny, (btn_rect.right - round(10 * s), btn_rect.top + round(2 * s)), (255, 232, 130))
-            if hovered:
-                self._hovered_tooltip = (tip, ["左键点击"], (255, 225, 140))
-
-        controls = "A/D 移动 · J 攻 · K 跳 · H/U/I/O 技 · 1-3 药 · B 背包 · L/C 换装"
-        _safe_crisp_text(surface, controls, f_tiny, (round(349 * s), sh - round(20 * s)), (195, 206, 220))
+        if not hasattr(self, '_source_dock'):
+            self._source_dock = OriginalTownInterface()
+        dock = self._source_dock
+        for info in dock.manifest['backgrounds']:
+            rect = scale_rect(info['rect'], s)
+            surface.blit(scale_surface_cached(dock._image(info['image']), rect.size), rect)
+        for name, source_key, tag in (('pet','dock_pet','dock_pet'),('bag','btn_bag','dock_bag'),
+                                      ('system','dock_sys','dock_sys'),('shop','dock_shop','dock_shop')):
+            info = dock.manifest['buttons'][name]
+            source_hit = dock.buttons[source_key]
+            hit = ContentHitbox(scale_rect(source_hit, s), mask=source_hit.mask, tag=tag)
+            hitboxes[tag] = hit
+            hovered = hit.collidepoint(mouse_pos)
+            state = 'down' if hovered and getattr(self, 'pressed_dock', None) == tag else 'hover' if hovered else 'up'
+            rect = scale_rect(info['rect'], s)
+            surface.blit(scale_surface_cached(dock._image(info['states'][state]), rect.size), rect)
 
     def draw_lobby_bag_button(
         self,
@@ -1852,7 +1839,7 @@ class OriginalHUD:
         self.draw_boss_hud(surface, boss, fonts, dt, ui_scale=s)
 
         self.draw_skill_hotbar(surface, player, hitboxes, fonts, phys_mpos, ui_scale=s)
-        self.draw_battle_dock(surface, hitboxes, fonts, phys_mpos, ui_scale=s)
+        self.draw_battle_dock(surface, hitboxes, fonts, (-1,-1) if bag_open else phys_mpos, ui_scale=s)
 
         if abs(s - 1.0) > 0.005:
             for key in list(hitboxes):
@@ -1860,7 +1847,8 @@ class OriginalHUD:
                     r = hitboxes[key]
                     hitboxes[key] = ContentHitbox(
                         (round(r.x / s), round(r.y / s), max(1, round(r.w / s)), max(1, round(r.h / s))),
-                        border_radius=max(1, round(getattr(r, "border_radius", 4) / s)),
+                        mask=getattr(r, "mask", None),
+                        border_radius=max(0, round(getattr(r, "border_radius", 0) / s)),
                         tag=getattr(r, "tag", key),
                     )
             if self._player_frame_rect is not None:
@@ -2243,15 +2231,6 @@ class InventoryBagModal:
             elif hovered:
                 pygame.draw.rect(surface, (180, 145, 95), s_rect, max(1, round(s)), border_radius=round(6 * s))
 
-        hint_pos = self._to_screen_rect(504, 564, 315, 16)
-        _safe_crisp_text(
-            surface,
-            "点击装备操作 · 右键药水绑定 · B/Esc关闭",
-            f_tiny,
-            hint_pos.topleft,
-            (235, 212, 165),
-        )
-
         if self.context_menu:
             self._draw_context_menu(surface, inventory, hitboxes, mouse_pos)
         elif tooltip_data is not None:
@@ -2278,7 +2257,9 @@ class InventoryBagModal:
             self.context_menu = None
             return "closed"
 
-        for t_idx in range(len(TAB_NAMES)):
+        # Adjacent source tabs overlap by a few pixels; the last drawn tab
+        # owns that edge, matching pointer capture and the visible artwork.
+        for t_idx in reversed(range(len(TAB_NAMES))):
             t_rect = hitboxes.get(f"bag_tab_{t_idx}")
             if button == 1 and t_rect and t_rect.collidepoint(pos):
                 self.active_tab = t_idx
@@ -2301,15 +2282,10 @@ class InventoryBagModal:
                     return "menu_closed"
                 if action == "switch_weapon":
                     item_id = inventory.switch_weapon(player)
-                    if show_toast and item_id:
-                        show_toast(f"已切换使用 {ITEM_CATALOG[item_id].name}")
                     return f"switched:{item_id}"
                 result = inventory.equipment_action(action, source, player, target_slot=target)
                 if result.ok:
                     self.selected_item_id = None
-                    if show_toast:
-                        verb = "已装备" if action == "equip" else "已卸下"
-                        show_toast(f"{verb} {ITEM_CATALOG[result.item_id].name}")
                     return f"{result.code}:{result.item_id}"
                 if show_toast:
                     messages = {

@@ -15,7 +15,10 @@ from hidpi import (
     scale_point,
     scale_rect,
     scale_surface_cached,
+    set_render_quality,
 )
+from system_menu import OriginalSystemMenu, DEFAULT_KEYS
+from save_state import save_game, load_game, slot_labels, SaveStateError
 from levels import (ALL_STAGES, STAGE_SUBMAP_DOORS, STAGE_SUBMAPS, STAGE_WAVE_COUNTS,
                     STAGES, TUTORIAL_STAGE, VOLCANO_MAPS)
 from volcano_stage import VolcanoEncounter, sampled_ground_surface
@@ -1288,6 +1291,8 @@ class Player:
     RIGHT_KEYS = (pygame.K_d, pygame.K_RIGHT)
 
     def __init__(self, visual=None):
+        from player_effects import PlayerEffects
+        self.effects = PlayerEffects()
         self.rect = pygame.Rect(120, GROUND_Y - 76, 42, 76)
         self.x = float(self.rect.x)
         self.y = float(self.rect.y)
@@ -1334,7 +1339,8 @@ class Player:
         self.is_dashing = False
         self.walk_power = PLAYER_WALK_PIXELS
         self.walk_power2 = 1.0
-        self.max_jumps = 1
+        # PlayerData initializes general skill d1 at level 1 in v19200.
+        self.max_jumps = 2
         self.jump_count = 0
         self._jump_steps = []
         self._jump_step_index = 0
@@ -1356,6 +1362,7 @@ class Player:
         self.attack_facing = 1
 
     def reset_state(self, x=140.0, y=None, ground_y=GROUND_Y):
+        self.effects.clear()
         self.hp = self.max_hp
         self.mp = self.max_mp
         self.debuff = 0
@@ -1639,6 +1646,7 @@ class Player:
         # same ten slots, expressed in seconds, while preserving the active
         # layer semantics used by Play_Interface.showYHCS1/2.
         dt = max(0.0, float(dt))
+        self.effects.update(dt)
         for idx, remaining in enumerate(self.buffNine):
             self.buffNine[idx] = max(0.0, float(remaining) - dt)
         self.reBorn = max(0.0, float(self.reBorn) - dt)
@@ -1689,40 +1697,56 @@ class Player:
         if self.air_down_charge_timer > 0:
             self.air_down_charge_timer = max(0, self.air_down_charge_timer - dt)
             self.vy = 0
+        move_x = move_y = 0.0
+        if movement_tick and self.attack_motion_index < len(self.attack_motion_steps):
+            move_x, move_y = self.attack_motion_steps[self.attack_motion_index]
+            self.attack_motion_index += 1
         if movement_tick:
             if self._jump_step_index < len(self._jump_steps):
-                dy = self._jump_steps[self._jump_step_index]
+                move_y += self._jump_steps[self._jump_step_index]
                 self._jump_step_index += 1
+            # Source MoveData sums all runArr entries before deciding whether
+            # to add gravity. A second jump replaces only its jump entry, so
+            # pending skill movement remains additive and cannot cancel it.
+            if move_y < 0:
+                dy = int(move_y)
                 self.gravity_num = 0
             elif self.air_down_charge_timer > 0 or self.action_gravity == 0:
-                dy = 0
+                dy = int(move_y)
             elif self._knockback_vertical and self.vy < 0:
                 self.vy += self.action_gravity * MOVEMENT_FPS
-                dy = int(self.vy / MOVEMENT_FPS)
+                dy = int(move_y + self.vy / MOVEMENT_FPS)
                 self.gravity_num = 0
                 self._knockback_vertical = dy < 0
             else:
                 self.gravity_num += 1
-                dy = int(self.action_gravity * self.gravity_num)
+                dy = int(move_y + self.action_gravity * self.gravity_num)
             self.vy = dy * MOVEMENT_FPS
-            self.y += dy
+            if dy < 0:
+                self.on_ground = False
+                self.current_platform = None
+                # MoveRun tests the source root minus 100 against MapData1
+                # for every rising pixel. One-way ledges do not block ascent.
+                root_x = self.x + self.rect.width / 2.0
+                for _ in range(-dy):
+                    head_y = self.y + self.rect.height - 100
+                    if any(not plat.is_one_way and plat.covers_x(root_x)
+                           and plat.surface_y(root_x) <= head_y < plat.rect.bottom
+                           for plat in platforms):
+                        break
+                    self.y -= 1
+            else:
+                self.y += dy
         # MoveData consumes one runArr slice per logic frame. Empty frames
         # must not bank time and collapse a later multi-frame motion into one.
         self.attack_motion_clock = 0.0
-        if movement_tick and self.attack_motion_index < len(self.attack_motion_steps):
-            move_x, move_y = self.attack_motion_steps[self.attack_motion_index]
+        if movement_tick and move_x:
             # MoveRun resolves vertical motion first, then consumes runX one
             # pixel at a time against solid map geometry.
-            self.y += move_y
-            if move_y < 0:
-                self.on_ground = False
-                self.current_platform = None
-                self.gravity_num = 0
             self._move_attack_horizontally(
                 move_x * self.attack_motion_direction,
                 platforms,
             )
-            self.attack_motion_index += 1
         self.x = clamp(self.x, 12, world_width - self.rect.width - 12)
 
         # Platform landing detection. While grounded, follow the support
@@ -1852,24 +1876,15 @@ class Player:
         return self._consume_jump()
 
     def _consume_jump(self):
-        down_held = self._pending_jump_down
         self._pending_jump = False
         self._pending_jump_down = False
-        if down_held and self.on_ground and self.current_platform and getattr(self.current_platform, "is_one_way", False):
-            # Down + Jump drops through one-way platform
-            self.drop_through_timer = 0.25
-            self.on_ground = False
-            self.current_platform = None
-            self.vy = 80.0
-            self._jump_steps.clear()
-            self._jump_step_index = 0
-            self.gravity_num = 0
-            return True
+        if self.hp <= 0:
+            return False
         if self.on_ground:
             self.jump_count = 0
         if self.jump_count < max(1, min(2, int(self.max_jumps))):
             self.jump_count += 1
-            self._jump_steps = [int(y) for _, y in original_run_power_steps(
+            self._jump_steps = [y for _, y in original_run_power_steps(
                 0, PLAYER_JUMP_POWER, PLAYER_JUMP_TICKS)]
             self._jump_step_index = 0
             self.gravity_num = 0
@@ -1877,6 +1892,8 @@ class Player:
             self.vy = self._jump_steps[0] * MOVEMENT_FPS
             self.on_ground = False
             self.current_platform = None
+            if self.jump_count == 2:
+                self.effects.double_jump(self.rect.centerx, self.rect.bottom)
             # Match the SWF's KeyControl, which calls SkinPlay("跳") as soon
             # as a jump starts instead of waiting for the next movement tick.
             if self.visual:
@@ -1886,7 +1903,7 @@ class Player:
 
     def attack(self, held_keys=None, requested_kind=None):
         if self.attack_lock <= 0 and self.hurt_timer <= 0:
-            held_keys = held_keys or pygame.key.get_pressed()
+            held_keys = pygame.key.get_pressed() if held_keys is None else held_keys
             horiz_dir, sprinting = self._movement_input(held_keys)
             if horiz_dir:
                 self.facing = horiz_dir
@@ -2252,15 +2269,20 @@ class Game:
         self.show_hitboxes = False
         self.menu_hitboxes: dict[str, pygame.Rect] = {}
         self.hud_hitboxes: dict[str, pygame.Rect] = {}
-        self.hitbox_pill_rect: pygame.Rect = ContentHitbox(pygame.Rect(WIDTH - 156, 12, 144, 28), border_radius=6, tag="hitbox_pill")
         self.inventory = InventoryState()
         self.hud = OriginalHUD()
         self.bag_modal = InventoryBagModal()
+        set_render_quality('high')
         self._hud_toast_msg = ""
         self._hud_toast_timer = 0.0
         self._last_dt = 1.0 / FPS
 
         self.start_screen = StartScreen(render_scale=self.render_scale)
+        self.save_path = ROOT / 'python_save_slots.json'
+        try:
+            self.start_screen.set_save_entries(slot_labels(self.save_path))
+        except SaveStateError:
+            pass
         self.game_state = "START_SCREEN"
         self.current_slot = 1
         self.current_level = 1
@@ -2585,6 +2607,9 @@ class Game:
                 "gameover_back_up": "gameover_back_up.png",
                 "gameover_back_over": "gameover_back_over.png",
             }
+            for prefix in ('winshow_re', 'winshow_back', 'gameover_re', 'gameover_back'):
+                for state in ('down', 'hit'):
+                    files[f'{prefix}_{state}'] = f'{prefix}_{state}.png'
             has_display = pygame.display.get_surface() is not None
             for key, fname in files.items():
                 fp = s_dir / fname
@@ -2659,39 +2684,17 @@ class Game:
         self.stage_kill_points = kp
         self.total_kills = getattr(self, "total_kills", 0) + kp
         self._ensure_ui_systems()
+        self.system_menu.close()
         self.inventory.kill_count = int(self.total_kills)
 
         # Unlock next stage and upgrade star difficulty per GameData.GuanKaXX()
         lobby = getattr(self, "lobby", None)
-        if lobby is not None and lvl >= 1:
-            next_lvl = lvl + 1
-            lobby.unlocked_stages = max(getattr(lobby, "unlocked_stages", 2), next_lvl)
-            sel_map = getattr(lobby, "sel_map", None)
-            if sel_map is not None and hasattr(sel_map, "stage_stars"):
-                if sel_map.stage_stars.get(next_lvl, 0) <= 0:
-                    sel_map.stage_stars[next_lvl] = 1
-                cur_star = sel_map.stage_stars.get(lvl, 1)
-                if game_lv == 1 and cur_star == 1:
-                    sel_map.stage_stars[lvl] = 2
-                elif game_lv == 2 and cur_star == 2:
-                    sel_map.stage_stars[lvl] = 3
+        self.next_stage = None
+        if lobby is not None and hasattr(lobby, 'progression'):
+            self.next_stage = lobby.progression.record_clear(lvl, diff_name)
 
-        p_lvl = p.level if p else 1
-        p_score = p.score if p else 0
-        if lvl == 1:
-            self.game_state = "LEVEL_CLEAR"
-            if hasattr(self, "start_screen"):
-                entries = list(self.start_screen.save_entries)
-                entries[self.current_slot - 1] = f"槽位 {self.current_slot}: Lv.{p_lvl} 剑士\n突破第1关 (得分 {p_score})"
-                self.start_screen.set_save_entries(entries)
-        else:
-            self.victory = True
-            self.game_state = "VICTORY"
-            if hasattr(self, "start_screen"):
-                entries = list(self.start_screen.save_entries)
-                result = "已全通关！" if getattr(self, "starting_level", 1) == 1 else f"突破第{lvl}关"
-                entries[self.current_slot - 1] = f"槽位 {self.current_slot}: Lv.{p_lvl} 剑士\n{result} (得分 {p_score})"
-                self.start_screen.set_save_entries(entries)
+        self.victory = self.next_stage is None
+        self.game_state = 'VICTORY' if self.victory else 'LEVEL_CLEAR'
 
     def _enter_active_door(self) -> bool:
         """Execute Door.GoWhere() when the player presses W at the active portal door."""
@@ -2751,7 +2754,6 @@ class Game:
             rendered = pygame.transform.smoothscale(canvas, target_sz)
             self.screen.fill((0, 0, 0))
             self.screen.blit(rendered, (0, 0))
-        self._draw_hitbox_pill()
         self._present()
 
     def _map_mouse_to_stage(self, pos):
@@ -2781,7 +2783,7 @@ class Game:
         return (lx, ly)
 
     def _logical_mouse_pos(self) -> tuple[int, int]:
-        return self._clamp_logical_pos(pygame.mouse.get_pos())
+        return self._map_mouse_to_stage(pygame.mouse.get_pos()) or (-1, -1)
 
     def handle_start_action(self, action):
         if action and action.startswith(("new_save_slot_", "load_slot_")):
@@ -2791,12 +2793,35 @@ class Game:
             if action.startswith("new_save_slot_"):
                 self.start_new_game_onboarding(slot=slot, target_level=0)
             elif action.startswith("load_slot_"):
-                self.enter_lobby(slot=slot)
+                try:
+                    if load_game(self, getattr(self, 'save_path', None), slot):
+                        hp, mp = self.player.hp, self.player.mp
+                        self.enter_lobby(slot=slot)
+                        self.player.hp, self.player.mp = hp, mp
+                        set_render_quality(self.system_menu.quality)
+                    else:
+                        self.start_screen.panel = 'load'
+                except SaveStateError:
+                    self.start_screen.panel = 'load'
 
     def start_new_game_onboarding(self, slot=1, target_level=1):
         self._ensure_ui_systems()
         self.inventory.reset()
         self.inventory.sync_to_lobby(getattr(self, "lobby", None))
+        if hasattr(self, 'lobby'):
+            self.lobby.progression.reset()
+            self.lobby.double_jump_unlocked = True
+            self.lobby.skills = {'whirlwind': 1, 'thrust': 1}
+            self.lobby.chief_gift_claimed = False
+            self.lobby.storage_items = []
+            self.inventory.storage_items = self.lobby.storage_items
+            self.lobby.selected_stage = 1
+            self.lobby.selected_difficulty = '普通'
+            self.lobby.sel_map.challenge_mode = False
+        self.system_menu.close()
+        self.system_menu.bindings = list(DEFAULT_KEYS)
+        self.system_menu.draft = list(DEFAULT_KEYS)
+        self.system_menu.save_cooldown = 0.0
         self._set_bag_open(False)
         self.current_slot = slot
         self.target_starting_level = target_level
@@ -2844,12 +2869,6 @@ class Game:
         self.game_state = "PLAYING"
 
     def finish_tutorial(self):
-        left_w, right_w = getattr(self, "onboarding_weapons", (0, 1))
-        w_str = f"{WEAPON_NAMES.get(left_w, '巨剑')}/{WEAPON_NAMES.get(right_w, '法杖')}"
-        if hasattr(self, "start_screen"):
-            entries = list(self.start_screen.save_entries)
-            entries[self.current_slot - 1] = f"槽位 {self.current_slot}: Lv.1 剑士\n完成试炼 [{w_str}]"
-            self.start_screen.set_save_entries(entries)
         target_lvl = getattr(self, "target_starting_level", 0)
         if target_lvl == 0:
             self.enter_lobby(slot=self.current_slot)
@@ -2861,6 +2880,7 @@ class Game:
     def enter_lobby(self, slot=None):
         self._ensure_ui_systems()
         self.world_loot.clear()
+        self.system_menu.close()
         self._set_bag_open(False)
         if slot is not None:
             self.current_slot = slot
@@ -2893,7 +2913,6 @@ class Game:
             self.lobby.apply_player_skills(self.player)
             self.lobby.active_modal = None
             self.lobby.camera_x = 0.0
-            self.lobby.show_toast(f"欢迎来到勇者村！按 M 或在右下角选择地图出征。")
 
     def start_game(self, slot=1, level=1):
         self.current_slot = slot
@@ -3151,6 +3170,8 @@ class Game:
                     en.attack_damage = max(1, round(en.attack_damage * (1.0 + (diff_mult - 1.0) * 0.6)))
 
     def _pause_game(self):
+        self._ensure_ui_systems()
+        self.system_menu.close()
         if getattr(self, "player", None):
             self.player.clear_input()
         self._pause_return_state = getattr(self, "game_state", "PLAYING")
@@ -3159,46 +3180,197 @@ class Game:
     def _resume_game(self):
         self.game_state = getattr(self, "_pause_return_state", "PLAYING")
 
-    def _draw_pause_menu(self):
-        s = getattr(self, "render_scale", 1.0)
-        sw_phys, sh_phys = self.screen.get_size()
-        f24, f44 = self._sfont(24), self._sfont(44)
-        mpos = self._logical_mouse_pos()
-        self.menu_hitboxes.clear()
-        veil = pygame.Surface((sw_phys, sh_phys), pygame.SRCALPHA)
-        veil.fill((8, 10, 18, 185))
-        self.screen.blit(veil, (0, 0))
-        box_log = pygame.Rect((WIDTH - 460) // 2, (HEIGHT - 310) // 2, 460, 310)
-        box_rect = scale_rect(box_log, s)
-        pygame.draw.rect(self.screen, (24, 28, 42), box_rect, border_radius=round(12 * s))
-        pygame.draw.rect(self.screen, (100, 160, 240), box_rect, max(2, round(3 * s)), border_radius=round(12 * s))
-        title = f44.render("游 戏 暂 停", True, (240, 245, 255))
-        self.screen.blit(title, title.get_rect(center=(sw_phys // 2, box_rect.top + round(45 * s))))
-        options = [
-            ("btn_pause_resume", "【1 / Esc】 继续游戏", (120, 230, 160)),
-            ("btn_pause_restart", "【2 / R】 重新开始本关", (240, 210, 100)),
-            ("btn_pause_lobby", "【T / W】 返回城镇大厅", (255, 225, 140)),
-            ("btn_pause_menu", "【3 / M】 返回主菜单", (210, 220, 240)),
-        ]
-        for idx, (btn_name, opt_text, col) in enumerate(options):
-            btn_log = pygame.Rect(box_log.centerx - 170, box_log.top + 92 + idx * 48, 340, 38)
-            hovered = btn_log.collidepoint(mpos)
-            self.menu_hitboxes[btn_name] = ContentHitbox(btn_log, border_radius=8, tag=btn_name)
-            btn_rect = scale_rect(btn_log, s)
-            bg_color = (48, 58, 86) if hovered else (32, 38, 56)
-            border_color = (130, 200, 255) if hovered else (70, 95, 140)
-            pygame.draw.rect(self.screen, bg_color, btn_rect, border_radius=round(8 * s))
-            pygame.draw.rect(self.screen, border_color, btn_rect, max(1, round((2 if hovered else 1) * s)), border_radius=round(8 * s))
-            surf = f24.render(opt_text, True, (255, 255, 255) if hovered else col)
-            self.screen.blit(surf, surf.get_rect(center=btn_rect.center))
+    def _settlement_button(self, prefix, rect, mouse_pos, names):
+        assets = self.settlement_assets
+        hit_image = assets.get(prefix + '_hit') or assets.get(prefix + '_up')
+        if not hasattr(self, '_settlement_hits'):
+            self._settlement_hits = {}
+        cache_key = (prefix, tuple(rect))
+        if cache_key not in self._settlement_hits:
+            self._settlement_hits[cache_key] = (
+                ContentHitbox.from_surface(pygame.transform.scale(hit_image, rect.size), rect.topleft, min_alpha=1)
+                if hit_image is not None else ContentHitbox(rect))
+        hit = self._settlement_hits[cache_key]
+        for name in names:
+            self.menu_hitboxes[name] = hit
+        hovered = hit.collidepoint(mouse_pos)
+        press = getattr(self, '_pointer_press', None)
+        pressed = bool(press and len(press) == 3 and press[2] in names)
+        state = 'down' if hovered and pressed else 'over' if hovered else 'up'
+        image = assets.get(prefix + '_' + state)
+        if image is not None:
+            physical = scale_rect(rect, getattr(self, 'render_scale', 1.0))
+            self.screen.blit(scale_surface_cached(image, physical.size), physical)
 
+    def _draw_pause_menu(self):
+        self._ensure_ui_systems()
+        self.menu_hitboxes.clear()
+        self.menu_hitboxes['btn_pause_resume'] = ContentHitbox((0, 0, WIDTH, HEIGHT))
+        self.system_menu.draw_pause(self.screen, getattr(self, 'render_scale', 1.0))
+
+    def _held_player_keys(self):
+        self._ensure_ui_systems()
+        return self.system_menu.held_keys(pygame.key.get_pressed())
+
+    def _toggle_system_menu(self):
+        self._ensure_ui_systems()
+        self.system_menu.toggle()
+        if self.system_menu.is_open and getattr(self, 'lobby', None):
+            self.lobby.mouse_pos = (-1, -1)
+
+    def _system_menu_action(self, action):
+        if action == 'pause':
+            self._pause_game()
+        elif action == 'keys_opened':
+            self.player.clear_input()
+        elif action == 'quality':
+            set_render_quality(self.system_menu.quality)
+        elif action == 'town':
+            self.enter_lobby()
+        elif action == 'keys_saved':
+            self.player.clear_input()
+            self._show_hud_toast('键位设置成功,已保存')
+        elif action == 'save':
+            try:
+                save_game(self, getattr(self, 'save_path', None), self.current_slot)
+                self.start_screen.set_save_entries(slot_labels(getattr(self, 'save_path', None)))
+            except SaveStateError:
+                self._show_hud_toast('保存失败，请检查存档文件')
+            else:
+                self.system_menu.save_cooldown = 800 / 27
+                self.system_menu.close()
+
+    def _pointer_target(self, pos):
+        if pos is None:
+            return None
+        state = self.game_state
+        if self.bag_modal.is_open:
+            boxes = self.hud_hitboxes
+            layer = ('bag', self.bag_modal.active_tab, self.bag_modal.context_menu)
+        elif state == 'LOBBY':
+            boxes = self.lobby.hitboxes
+            layer = ('town', self.lobby.active_modal, self.lobby.sel_map.sub_panel)
+            if self.lobby.active_modal == 'sel_map':
+                layer += (self.lobby.sel_map.page, self.lobby.sel_map.selected_stage)
+        elif state == 'PLAYING':
+            boxes = self.hud_hitboxes
+            layer = 'hud'
+        elif state == 'OPENING' and self.opening_cutscene:
+            boxes = self.opening_cutscene.hitboxes
+            layer = state
+        else:
+            boxes = self.menu_hitboxes
+            layer = state
+        hit = next((name for name, box in reversed(list(boxes.items())) if box.collidepoint(pos)), None)
+        if hit is None and not (self.bag_modal.is_open and self.bag_modal.context_menu):
+            return None
+        return (state, layer, hit)
+
+    def _handle_pointer_down(self, pos, button=1):
+        self._ensure_ui_systems()
+        self._pointer_press = None
+        self._pointer_press_button = button
+        if button not in (1, 3):
+            return
+        if self.game_state == 'PAUSED':
+            self._pointer_press = ('pause',) if pos is not None and button == 1 else None
+            return
+        menu = self.system_menu
+        if menu.key_panel_open or menu.is_open:
+            self._pointer_press = ('system',)
+            if button == 1:
+                if menu.is_open and (pos is None or not menu._menu_bounds.collidepoint(pos)):
+                    menu.close()
+                else:
+                    self._system_menu_action(menu.pointer_down(pos))
+            return
+        if button == 1 and self.game_state == 'START_SCREEN':
+            self.start_screen.pointer_down(pos)
+            return
+        if button == 1 and self.game_state == 'WEAPON_SELECT':
+            self.weapon_screen.pointer_down(pos)
+            return
+        if button == 1 and self._handle_town_hud_pointer(pos, down=True):
+            self._pointer_press = ('town_hud',)
+            return
+        self._pointer_press = self._pointer_target(pos)
+
+    def _handle_pointer_up(self, pos, button=1):
+        self._ensure_ui_systems()
+        captured = getattr(self, '_pointer_press', None)
+        self._pointer_press = None
+        if button != getattr(self, '_pointer_press_button', button):
+            return
+        if captured == ('system',):
+            if button == 1:
+                self._system_menu_action(self.system_menu.pointer_up(pos))
+            return
+        if self.game_state == 'PAUSED':
+            if captured == ('pause',) and pos is not None:
+                self._resume_game()
+            return
+        if self.system_menu.key_panel_open or self.system_menu.is_open:
+            return
+        if button == 1 and self.game_state == 'START_SCREEN':
+            self.handle_start_action(self.start_screen.pointer_up(pos))
+            return
+        if button == 1 and self.game_state == 'WEAPON_SELECT':
+            self.weapon_screen.pointer_up(pos)
+            return
+        if captured == ('town_hud',):
+            self._handle_town_hud_pointer(pos, down=False)
+            return
+        if pos is None or captured is None or captured != self._pointer_target(pos):
+            return
+        if self._handle_hud_and_bag_click(pos, button) or button != 1:
+            return
+        state = self.game_state
+        if state == 'OPENING' and self.opening_cutscene:
+            self.opening_cutscene.handle_click(pos)
+        elif state == 'LOBBY':
+            result = self.lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos))
+            if isinstance(result, tuple) and result[0] == 'start_stage':
+                self.starting_level = result[1]
+                self.start_level(result[1], result[2] if len(result) > 2 else None)
+            elif result == 'toggle_bag':
+                self.toggle_bag()
+            elif result == 'pause_menu':
+                self._toggle_system_menu()
+        elif state in ('GAME_OVER', 'LEVEL_CLEAR', 'VICTORY'):
+            for name, box in self.menu_hitboxes.items():
+                if not box.collidepoint(pos):
+                    continue
+                if name in ('btn_gameover_restart', 'btn_winshow_retry', 'btn_victory_restart'):
+                    self.start_level(self.current_level, getattr(self, 'current_difficulty', None))
+                elif name in ('btn_gameover_lobby', 'btn_winshow_back', 'btn_victory_lobby', 'btn_levelclear_lobby'):
+                    self.enter_lobby()
+                break
+
+    def _cancel_pointer(self):
+        self._pointer_press = None
+        self._town_hud_press = None
+        self.system_menu.pressed = None
+        self.start_screen.cancel_pointer()
+        if self.weapon_screen:
+            self.weapon_screen.cancel_pointer()
+        self.lobby.town_interface.pointer_up()
 
     def handle_key(self, key):
+        self._ensure_ui_systems()
+        if self.system_menu.handle_key(key):
+            return
         if key == pygame.K_F3:
             self.show_hitboxes = not self.show_hitboxes
             return
 
         current_state = getattr(self, "game_state", "PLAYING")
+        if current_state in ('LOBBY', 'PLAYING'):
+            # UI shortcuts only take priority when they are not rebound to an
+            # original action. A key bound to jump must not also open a panel.
+            mapped = self.system_menu.map_event_key(key)
+            if mapped is None:
+                return
+            key = mapped
         if current_state == "OPENING" and getattr(self, "opening_cutscene", None):
             self.opening_cutscene.handle_key(key)
             return
@@ -3225,28 +3397,23 @@ class Game:
             elif res == "toggle_bag":
                 self.toggle_bag()
             elif res == "pause_menu":
-                self._pause_game()
+                self._toggle_system_menu()
             elif self._player_controls_available():
                 self._handle_player_key(key)
             return
 
         if current_state == "PAUSED":
-            if key in (pygame.K_ESCAPE, pygame.K_1):
+            if key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
                 self._resume_game()
-            elif key in (pygame.K_r, pygame.K_2):
-                self.reset(level=self.current_level)
-                self.game_state = "PLAYING"
-            elif key in (pygame.K_t, pygame.K_l, pygame.K_w, pygame.K_UP):
-                self.enter_lobby()
-            elif key in (pygame.K_m, pygame.K_3, pygame.K_BACKSPACE):
-                self.game_state = "START_SCREEN"
             return
 
         if current_state == "LEVEL_CLEAR":
             if key == pygame.K_r:
                 self.start_level(self.current_level, getattr(self, "current_difficulty", None))
             elif key in (pygame.K_j, pygame.K_SPACE, pygame.K_RETURN):
-                self.start_level(2, getattr(self, "current_difficulty", None))
+                next_stage = getattr(self, 'next_stage', None)
+                if next_stage is not None:
+                    self.start_level(next_stage, '普通')
             elif key in (pygame.K_w, pygame.K_UP, pygame.K_t, pygame.K_ESCAPE):
                 self.enter_lobby()
             return
@@ -3300,6 +3467,8 @@ class Game:
             return False
         if getattr(getattr(self, "bag_modal", None), "is_open", False):
             return False
+        if getattr(getattr(self, 'system_menu', None), 'key_panel_open', False):
+            return False
         return state != "LOBBY" or getattr(getattr(self, "lobby", None), "active_modal", None) is None
 
     def _start_player_attack(self, kind=None):
@@ -3307,7 +3476,7 @@ class Game:
         p = getattr(self, "player", None)
         if not p or not self._player_controls_available():
             return False
-        if not p.attack(pygame.key.get_pressed(), requested_kind=kind):
+        if not p.attack(self._held_player_keys(), requested_kind=kind):
             return False
         if getattr(self, "game_state", "PLAYING") == "PLAYING" and (not p.visual or not p.visual.available):
             self.resolve_player_attack()
@@ -3326,7 +3495,7 @@ class Game:
         # A, J, A must not be interpreted as a direction double tap.
         p.key_down(key, pygame.time.get_ticks() / 1000.0)
         if key == pygame.K_k:
-            p.jump(pygame.key.get_pressed())
+            p.jump(self._held_player_keys())
         elif key in (pygame.K_j, pygame.K_z):
             self._start_player_attack()
         elif key in (pygame.K_1, pygame.K_2, pygame.K_3):
@@ -3377,6 +3546,12 @@ class Game:
             self.inventory.apply_equipment(p)
 
     def update(self, dt):
+        self._ensure_ui_systems()
+        if self.system_menu.key_panel_open:
+            self.system_menu.notice_timer = max(0, self.system_menu.notice_timer - dt)
+            return
+        if getattr(self, 'game_state', 'PLAYING') == 'PAUSED':
+            return
         self._tick_hud_ui(dt)
         current_state = getattr(self, "game_state", "PLAYING")
         if current_state == "PLAYING" and getattr(self, "bag_modal", None) and self.bag_modal.is_open:
@@ -3386,7 +3561,7 @@ class Game:
             return
 
         if current_state == "LOBBY" and hasattr(self, "lobby"):
-            keys = pygame.key.get_pressed()
+            keys = self._held_player_keys()
             res = self.lobby.update(dt, keys)
             if isinstance(res, tuple) and res[0] == "start_stage":
                 self.start_level(res[1])
@@ -3414,7 +3589,7 @@ class Game:
                 self.shake_intensity = 0
 
         p = self.player
-        keys = pygame.key.get_pressed()
+        keys = self._held_player_keys()
         platforms = self.get_stage_platforms()
         p.update(dt, keys, world_width=w_width, platforms=platforms)
         if getattr(self, "current_level", 1) == 7:
@@ -3461,6 +3636,7 @@ class Game:
         # Retain dying enemies until death crumble animation completes
         self.enemies = [e for e in self.enemies if not getattr(e, "is_removed", False)]
         if p.hp <= 0:
+            self.system_menu.close()
             self.game_over = True
             self.game_state = "GAME_OVER"
             return
@@ -3558,30 +3734,6 @@ class Game:
         for label, color in entries:
             self.screen.blit(f20.render(label, True, color), (x, y))
             x += f20.size(label)[0] + round(12 * s)
-
-    def _draw_hitbox_pill(self):
-        s = getattr(self, "render_scale", 1.0)
-        mpos = self._logical_mouse_pos()
-        hovered = self.hitbox_pill_rect.collidepoint(mpos)
-        is_on = self.show_hitboxes
-        bg_col = (20, 50, 75, 230) if is_on else ((45, 38, 42, 220) if hovered else (28, 22, 26, 190))
-        border_col = (0, 235, 255) if is_on else ((240, 210, 110) if hovered else (140, 120, 105))
-        phys_pill = scale_rect(self.hitbox_pill_rect, s)
-        pill_surf = pygame.Surface(phys_pill.size, pygame.SRCALPHA)
-        pygame.draw.rect(pill_surf, bg_col, pill_surf.get_rect(), border_radius=round(8 * s))
-        pygame.draw.rect(
-            pill_surf,
-            border_col,
-            pill_surf.get_rect(),
-            max(1, round((2 if (is_on or hovered) else 1) * s)),
-            border_radius=round(8 * s),
-        )
-        txt = "[F3] 按钮选区: 开" if is_on else "[F3] 按钮选区: 关"
-        col = (100, 245, 255) if is_on else ((255, 230, 150) if hovered else (185, 175, 165))
-        font = self._sfont(14)
-        ts = font.render(txt, True, col)
-        pill_surf.blit(ts, ts.get_rect(center=(phys_pill.width // 2, phys_pill.height // 2)))
-        self.screen.blit(pill_surf, phys_pill.topleft)
 
     def draw_ui_hitboxes_overlay(self, surface: pygame.Surface, hitboxes: dict[str, pygame.Rect], mpos: tuple[int, int] | None):
         if not self.show_hitboxes or not hitboxes:
@@ -3810,11 +3962,10 @@ class Game:
         hint = TUTORIAL_DAMAGE_HINTS.get(getattr(enemy, "monster_id", None))
         if not hint:
             return
-        # NewMC.Open("文字提示", ...) in the original is represented by the
-        # existing stage banner in the Python UI.  Keep this optional so unit
-        # tests that construct Game.__new__ remain valid.
+        # Preserve the source dummy's required attack hint as plain NewMC text.
         self.wave_banner_text = hint
         self.wave_banner_timer = max(float(getattr(self, "wave_banner_timer", 0.0)), 1.2)
+        self._show_hud_toast(hint, 1.2)
 
     def _record_volcano_hits(self, damage_events):
         for damage in damage_events:
@@ -4024,10 +4175,12 @@ class Game:
         )
 
         if p.visual and p.visual.draw(self.screen, center_x - camera, bottom_y, facing, render_scale=s):
+            p.effects.draw(self.screen, camera, s)
             return
         x = round(render_x - camera)
         y = round(render_y)
         if p.invincible > 0 and int(p.invincible * 18) % 2 == 0:
+            p.effects.draw(self.screen, camera, s)
             return
         pygame.draw.rect(self.screen, (48, 75, 151), scale_rect((x + 5, y + 27, 32, 37), s), border_radius=round(8 * s))
         pygame.draw.polygon(
@@ -4051,9 +4204,12 @@ class Game:
                 2.9,
                 max(3, round(5 * s)),
             )
+        p.effects.draw(self.screen, camera, s)
 
     def _ensure_ui_systems(self):
         """Lazily initialize HUD/Bag subsystems so Game.__new__ in tests works safely."""
+        if not hasattr(self, 'system_menu'):
+            self.system_menu = OriginalSystemMenu()
         if not hasattr(self, "world_loot"):
             self.world_loot = WorldLoot()
         if not hasattr(self, "inventory"):
@@ -4076,8 +4232,12 @@ class Game:
         if lobby is not None:
             self.inventory.sync_from_lobby(lobby)
         self.inventory.kill_count = int(getattr(self, "total_kills", 0))
+        if getattr(self, 'player', None) is not None:
+            self.player.key_bindings = self.system_menu.bindings
 
     def _hud_font_map(self):
+        press = getattr(self, '_pointer_press', None)
+        self.hud.pressed_dock = press[2] if press and len(press) == 3 and press[1] == 'hud' else None
         small = getattr(self, "font", None)
         mid = getattr(self, "ui_font", small)
         big = getattr(self, "big_font", mid or small)
@@ -4098,6 +4258,7 @@ class Game:
         self.bag_modal.context_menu = None
         self.bag_modal.selected_item_id = None
         if is_open:
+            self.system_menu.close()
             if getattr(self, "player", None):
                 self.player.clear_input()
             self.inventory.equipment.compact_bag()
@@ -4119,15 +4280,6 @@ class Game:
         self._weapon_switch_cooldown = 6.0 / ANIMATION_FPS
         item_id = self.inventory.switch_weapon(getattr(self, "player", None))
         self.current_weapon_hand = int(self.inventory.equipment.active_weapon_slot == 5)
-        definition = self.inventory.equipment.definitions.get(item_id)
-        if definition:
-            hand = "副手" if self.current_weapon_hand else "主手"
-            message = f"切换武器至{hand}：{definition.name}"
-            if getattr(self, "game_state", "PLAYING") == "LOBBY":
-                self._show_hud_toast(message, 1.4)
-            else:
-                self.wave_banner_text = message
-                self.wave_banner_timer = 1.4
         return True
 
     def _toggle_equipped_fashion(self):
@@ -4143,10 +4295,7 @@ class Game:
                 self._show_hud_toast("背包中没有可穿戴的时装")
                 return
             result = self.inventory.equipment_action("equip", index, player)
-        if result.ok:
-            label = equipment.definitions[result.item_id].name
-            self._show_hud_toast(f"{'穿戴' if result.code == 'equipped' else '卸下'}：{label}")
-        else:
+        if not result.ok:
             message = "背包已满，无法卸下时装" if result.code == "bag_full" else "等级不足，无法穿戴时装"
             self._show_hud_toast(message)
 
@@ -4167,6 +4316,7 @@ class Game:
 
     def _tick_hud_ui(self, dt: float):
         self._ensure_ui_systems()
+        self.system_menu.update(dt)
         self._last_dt = dt
         self._weapon_switch_cooldown = max(0.0, self._weapon_switch_cooldown - max(0.0, dt))
         self.inventory.update(dt, getattr(self, "player", None))
@@ -4213,14 +4363,8 @@ class Game:
         font = self._sfont(24)
         if font is None:
             return
-        tw, th = font.size(self._hud_toast_msg)
-        box = pygame.Rect(0, 0, tw + round(30 * s), th + round(14 * s))
-        box.center = (self.screen.get_width() // 2, round((44 if self.bag_modal.is_open else 108) * s))
-        surf = pygame.Surface(box.size, pygame.SRCALPHA)
-        surf.fill((22, 16, 18, 228))
-        self.screen.blit(surf, box.topleft)
-        pygame.draw.rect(self.screen, (235, 185, 85), box, max(1, round(s)), border_radius=round(8 * s))
-        _safe_crisp_text(self.screen, self._hud_toast_msg, font, box.center, (255, 232, 165), centered=True)
+        _safe_crisp_text(self.screen, self._hud_toast_msg, font,
+                         (round(480 * s), round(400 * s)), (255, 232, 165), centered=True)
 
     def _handle_town_hud_pointer(self, pos: tuple[int, int] | None, *, down: bool) -> bool:
         """Honor town SimpleButton down/click events without a second release click."""
@@ -4256,7 +4400,7 @@ class Game:
             if result == "toggle_bag":
                 self.toggle_bag()
             elif result == "pause_menu":
-                self._pause_game()
+                self._toggle_system_menu()
         return True
 
     def _handle_hud_and_bag_click(self, pos: tuple[int, int], button: int) -> bool:
@@ -4287,7 +4431,7 @@ class Game:
             self.toggle_bag()
             return True
         if self.hud_hitboxes.get("dock_sys") and self.hud_hitboxes["dock_sys"].collidepoint(pos):
-            self._pause_game()
+            self._toggle_system_menu()
             return True
         if self.hud_hitboxes.get("dock_pet") and self.hud_hitboxes["dock_pet"].collidepoint(pos):
             self._show_hud_toast("宠物伙伴可在城镇休息区中查看")
@@ -4365,8 +4509,7 @@ class Game:
                 if self.bag_modal.is_open:
                     overlay_boxes.update(self.hud_hitboxes)
                 self.draw_ui_hitboxes_overlay(self.screen, overlay_boxes, mpos)
-            if not self.bag_modal.is_open:
-                self._draw_hitbox_pill()
+            self.system_menu.draw(self.screen, mpos, s)
             self._present()
             return
 
@@ -4407,24 +4550,6 @@ class Game:
                 )
                 self.screen.blit(glow_surf, (phys_door.x - pad_g, phys_door.y - pad_g))
                 self.screen.blit(scale_surface_cached(door_img, phys_door.size), phys_door.topleft)
-                is_near = self.is_player_at_door()
-                if is_near:
-                    if lvl_cur == 888:
-                        action_lbl = "按 [W] 传送回村"
-                    else:
-                        max_wave = self.get_stage_wave_count()
-                        if getattr(self, "wave", 1) < max_wave:
-                            action_lbl = "按 [W] 进入下一区域"
-                        else:
-                            action_lbl = "按 [W] 通关结算"
-                    prompt_rect = scale_rect((screen_door_x - 24, door_y - 36, door_img.get_width() + 48, 28), s)
-                    pygame.draw.rect(self.screen, (24, 38, 28, 230), prompt_rect, border_radius=round(6 * s))
-                    pygame.draw.rect(self.screen, (100, 255, 160), prompt_rect, max(2, round(2 * s)), border_radius=round(6 * s))
-                    p_txt = f20.render(action_lbl, True, (200, 255, 210))
-                    self.screen.blit(p_txt, p_txt.get_rect(center=prompt_rect.center))
-                else:
-                    door_txt = f20.render("▼ 传送阵 · 按 [W]", True, (160, 240, 190))
-                    self.screen.blit(door_txt, door_txt.get_rect(center=(phys_door.centerx, phys_door.top - round(18 * s))))
 
         for enemy in self.enemies:
             if getattr(enemy, "is_removed", False) or not getattr(enemy, "visible", True):
@@ -4622,33 +4747,6 @@ class Game:
         )
 
         sw_phys, sh_phys = self.screen.get_size()
-        if lvl == 888:
-            bar_rect = scale_rect((350, 8, 426, 54), s)
-            pygame.draw.rect(self.screen, (34, 22, 26), bar_rect, border_radius=round(8 * s))
-            pygame.draw.rect(self.screen, (225, 165, 75), bar_rect, max(2, round(2 * s)), border_radius=round(8 * s))
-            guide_texts = {
-                1: "【教学 1/4】A/D 移动，K 跳跃，J 普攻连招！",
-                2: "【教学 2/4】W+J 升龙挑飞，S+J 下劈震地！",
-                3: "【教学 3/4】双击方向冲刺；L 换武器 / B 开背包！",
-                4: "【教学 4/4】综合连招击破终极试炼靶怪！",
-            }
-            gtxt = guide_texts.get(self.wave, "击破试炼木桩完成练习！")
-            f_guide = self._sfont(16)
-            f_hint = self._sfont(13)
-            ts = f_guide.render(gtxt, True, (255, 230, 160))
-            self.screen.blit(ts, ts.get_rect(center=(bar_rect.centerx, round(22 * s))))
-            skip_hint = f_hint.render("按 [P] 或 [Esc] 跳过教学", True, (210, 200, 190))
-            self.screen.blit(skip_hint, skip_hint.get_rect(center=(bar_rect.centerx, round(44 * s))))
-            score_surf = f20.render(f"得分 {p.score}", True, (235, 224, 196))
-            self.screen.blit(score_surf, (sw_phys - score_surf.get_width() - round(14 * s), round(46 * s)))
-        else:
-            max_wave = self.get_stage_wave_count()
-            lvl_txt = f"第 {lvl} 关 · 第 {self.wave}/{max_wave} 小关"
-            lvl_surf = f20.render(lvl_txt, True, (255, 235, 150))
-            self.screen.blit(lvl_surf, (sw_phys - lvl_surf.get_width() - round(14 * s), round(46 * s)))
-            score_surf = f20.render(f"得分 {p.score}", True, (235, 224, 196))
-            self.screen.blit(score_surf, (sw_phys - score_surf.get_width() - round(14 * s), round(70 * s)))
-
         if self.bag_modal.is_open:
             self.bag_modal.draw(
                 self.screen,
@@ -4661,36 +4759,6 @@ class Game:
                 ui_scale=s,
             )
         self._draw_hud_toast()
-
-        if not self.bag_modal.is_open and getattr(self, "level_banner_timer", 0) > 0:
-            alpha = max(0, min(255, int(255 * (self.level_banner_timer / 0.5 if self.level_banner_timer < 0.5 else 1.0))))
-            banner_surf = pygame.Surface((sw_phys, round(84 * s)), pygame.SRCALPHA)
-            banner_surf.fill((12, 16, 28, int(alpha * 0.85)))
-            stage_info = ALL_STAGES.get(lvl, TUTORIAL_STAGE)
-            level_name = f"新手指导 · {stage_info.name}" if lvl == 888 else f"第 {lvl} 关 · {stage_info.name}"
-            if lvl == 888:
-                sub = "完成教学指引，掌握战斗要领！"
-            elif lvl == 1:
-                sub = "消灭全部敌人，突破传送门！"
-            else:
-                sub = f"迎战最终决战，击溃【{stage_info.boss}】！"
-            t1 = f44.render(level_name, True, (255, 225, 90))
-            t2 = f20.render(sub, True, (210, 230, 250))
-            t1.set_alpha(alpha)
-            t2.set_alpha(alpha)
-            banner_surf.blit(t1, t1.get_rect(center=(sw_phys // 2, round(28 * s))))
-            banner_surf.blit(t2, t2.get_rect(center=(sw_phys // 2, round(62 * s))))
-            self.screen.blit(banner_surf, (0, round(130 * s)))
-        elif not self.bag_modal.is_open and getattr(self, "wave_banner_timer", 0) > 0 and getattr(self, "wave_banner_text", ""):
-            alpha = max(0, min(255, int(255 * (self.wave_banner_timer / 0.4 if self.wave_banner_timer < 0.4 else 1.0))))
-            wave_surf = pygame.Surface((sw_phys, round(44 * s)), pygame.SRCALPHA)
-            wave_surf.fill((20, 24, 38, int(alpha * 0.78)))
-            is_boss_wave = "首领" in self.wave_banner_text or "魔王" in self.wave_banner_text
-            col = (255, 100, 100) if is_boss_wave else (240, 230, 140)
-            txt = f24.render(self.wave_banner_text, True, col)
-            txt.set_alpha(alpha)
-            wave_surf.blit(txt, txt.get_rect(center=(sw_phys // 2, round(22 * s))))
-            self.screen.blit(wave_surf, (0, round(150 * s)))
 
         if current_state in ("LEVEL_CLEAR", "VICTORY"):
             if not hasattr(self, "settlement_assets") or not self.settlement_assets:
@@ -4741,28 +4809,10 @@ class Game:
             self.screen.blit(xx_sh, (xx_px + max(1, round(s)), xx_py + max(1, round(s))))
             self.screen.blit(xx_fg, (xx_px, xx_py))
 
-            # re_btn (DefineButton2_2650: 重新挑战 at (505, 469), size 177x55)
-            re_log = pygame.Rect(505, 469, 177, 55)
-            hov_re = re_log.collidepoint(mpos)
-            self.menu_hitboxes["btn_winshow_retry"] = ContentHitbox(re_log, border_radius=8, tag="btn_winshow_retry")
-            self.menu_hitboxes["btn_victory_restart"] = ContentHitbox(re_log, border_radius=8, tag="btn_victory_restart")
-            re_phys = scale_rect(re_log, s)
-            re_img = sa.get("winshow_re_over" if hov_re else "winshow_re_up")
-            if re_img is not None:
-                self.screen.blit(scale_surface_cached(re_img, re_phys.size), re_phys.topleft)
-
-            # back_btn (DefineButton2_2645: 返回村庄 at (716, 473), size 176x51)
-            back_log = pygame.Rect(716, 473, 176, 51)
-            hov_back = back_log.collidepoint(mpos)
-            self.menu_hitboxes["btn_winshow_back"] = ContentHitbox(back_log, border_radius=8, tag="btn_winshow_back")
-            if current_state == "LEVEL_CLEAR":
-                self.menu_hitboxes["btn_levelclear_lobby"] = ContentHitbox(back_log, border_radius=8, tag="btn_levelclear_lobby")
-            else:
-                self.menu_hitboxes["btn_victory_lobby"] = ContentHitbox(back_log, border_radius=8, tag="btn_victory_lobby")
-            back_phys = scale_rect(back_log, s)
-            back_img = sa.get("winshow_back_over" if hov_back else "winshow_back_up")
-            if back_img is not None:
-                self.screen.blit(scale_surface_cached(back_img, back_phys.size), back_phys.topleft)
+            self._settlement_button('winshow_re', pygame.Rect(505,469,177,55), mpos,
+                                    ('btn_winshow_retry','btn_victory_restart'))
+            self._settlement_button('winshow_back', pygame.Rect(716,473,176,51), mpos,
+                                    ('btn_winshow_back', 'btn_levelclear_lobby' if current_state == 'LEVEL_CLEAR' else 'btn_victory_lobby'))
 
         elif current_state == "GAME_OVER":
             if not hasattr(self, "settlement_assets") or not self.settlement_assets:
@@ -4776,23 +4826,8 @@ class Game:
                 veil.fill((20, 6, 8, 220))
                 self.screen.blit(veil, (0, 0))
 
-            # re_btn (DefineButton2_4259: 重新挑战 at (484, 469), size 177x60)
-            re_log = pygame.Rect(484, 469, 177, 60)
-            hov_re = re_log.collidepoint(mpos)
-            self.menu_hitboxes["btn_gameover_restart"] = ContentHitbox(re_log, border_radius=8, tag="btn_gameover_restart")
-            re_phys = scale_rect(re_log, s)
-            re_img = sa.get("gameover_re_over" if hov_re else "gameover_re_up")
-            if re_img is not None:
-                self.screen.blit(scale_surface_cached(re_img, re_phys.size), re_phys.topleft)
-
-            # back_btn (DefineButton2_4264: 返回村庄 at (693, 469), size 174x56)
-            back_log = pygame.Rect(693, 469, 174, 56)
-            hov_back = back_log.collidepoint(mpos)
-            self.menu_hitboxes["btn_gameover_lobby"] = ContentHitbox(back_log, border_radius=8, tag="btn_gameover_lobby")
-            back_phys = scale_rect(back_log, s)
-            back_img = sa.get("gameover_back_over" if hov_back else "gameover_back_up")
-            if back_img is not None:
-                self.screen.blit(scale_surface_cached(back_img, back_phys.size), back_phys.topleft)
+            self._settlement_button('gameover_re', pygame.Rect(484,469,177,60), mpos, ('btn_gameover_restart',))
+            self._settlement_button('gameover_back', pygame.Rect(693,469,174,56), mpos, ('btn_gameover_lobby',))
 
         elif current_state == "PAUSED":
             self._draw_pause_menu()
@@ -4803,8 +4838,8 @@ class Game:
             self._ensure_ui_systems()
             self.draw_ui_hitboxes_overlay(self.screen, self.hud_hitboxes, mpos)
 
-        if not self.bag_modal.is_open:
-            self._draw_hitbox_pill()
+        if current_state == 'PLAYING':
+            self.system_menu.draw(self.screen, mpos, s)
         self._present()
 
     def run(self):
@@ -4820,87 +4855,23 @@ class Game:
                         self._sync_viewport_from_window()
                 elif event.type == pygame.MOUSEMOTION:
                     stage_pos = self._map_mouse_to_stage(event.pos)
-                    logical_pos = stage_pos if stage_pos is not None else self._clamp_logical_pos(event.pos)
                     self.mouse_stage_pos = stage_pos
-                    current_state = getattr(self, "game_state", "PLAYING")
+                    self.system_menu.motion(stage_pos)
+                    current_state = self.game_state
                     if current_state == "START_SCREEN":
                         self.start_screen.set_mouse_position(stage_pos)
-                    elif current_state == "WEAPON_SELECT" and getattr(self, "weapon_screen", None):
+                    elif current_state == "WEAPON_SELECT" and self.weapon_screen:
                         self.weapon_screen.mouse_position = stage_pos
-                    elif current_state == "LOBBY" and hasattr(self, "lobby"):
-                        self.lobby.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=logical_pos))
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    self._handle_town_hud_pointer(self._map_mouse_to_stage(event.pos), down=True)
-                elif event.type == pygame.MOUSEBUTTONUP and event.button in (1, 3):
-                    stage_pos = self._map_mouse_to_stage(event.pos)
-                    logical_pos = stage_pos if stage_pos is not None else self._clamp_logical_pos(event.pos)
-                    if event.button == 1 and self._handle_town_hud_pointer(stage_pos, down=False):
-                        continue
-                    # Check hitbox toggle pill first
-                    if event.button == 1 and self.hitbox_pill_rect.collidepoint(logical_pos):
-                        self.show_hitboxes = not self.show_hitboxes
-                        continue
-
-                    if self._handle_hud_and_bag_click(logical_pos, event.button):
-                        continue
-
-                    if event.button != 1:
-                        continue
-
-                    current_state = getattr(self, "game_state", "PLAYING")
-                    if current_state == "START_SCREEN":
-                        if stage_pos is not None:
-                            self.handle_start_action(self.start_screen.click(stage_pos))
-                    elif current_state == "OPENING" and getattr(self, "opening_cutscene", None) and stage_pos is not None:
-                        self.opening_cutscene.handle_click(stage_pos)
-                    elif current_state == "WEAPON_SELECT" and getattr(self, "weapon_screen", None) and stage_pos is not None:
-                        self.weapon_screen.handle_click(stage_pos)
-                    elif current_state == "LOBBY" and hasattr(self, "lobby"):
-                        res = self.lobby.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=logical_pos))
-                        if isinstance(res, tuple) and res[0] == "start_stage":
-                            self.starting_level = res[1]
-                            self.start_level(res[1], res[2] if len(res) > 2 else None)
-                        elif res == "toggle_bag":
-                            self.toggle_bag()
-                        elif res == "pause_menu":
-                            self._pause_game()
-                    elif current_state == "PAUSED":
-                        for name, rect in self.menu_hitboxes.items():
-                            if rect.collidepoint(logical_pos):
-                                if name == "btn_pause_resume":
-                                    self._resume_game()
-                                elif name == "btn_pause_restart":
-                                    self.reset(level=self.current_level)
-                                    self.game_state = "PLAYING"
-                                elif name == "btn_pause_lobby":
-                                    self.enter_lobby()
-                                elif name == "btn_pause_menu":
-                                    self.game_state = "START_SCREEN"
-                                break
-                    elif current_state == "GAME_OVER":
-                        for name, rect in self.menu_hitboxes.items():
-                            if rect.collidepoint(logical_pos):
-                                if name == "btn_gameover_restart":
-                                    self.reset(level=self.current_level)
-                                    self.game_state = "PLAYING"
-                                elif name == "btn_gameover_lobby":
-                                    self.enter_lobby()
-                                elif name == "btn_gameover_menu":
-                                    self.game_state = "START_SCREEN"
-                                break
-                    elif current_state in ("VICTORY", "LEVEL_CLEAR"):
-                        for name, rect in self.menu_hitboxes.items():
-                            if rect.collidepoint(logical_pos):
-                                if name in ("btn_winshow_retry", "btn_victory_restart"):
-                                    self.start_level(self.current_level, getattr(self, "current_difficulty", None))
-                                elif name in ("btn_winshow_back", "btn_victory_lobby", "btn_levelclear_lobby"):
-                                    self.enter_lobby()
-                                elif name == "btn_levelclear_next":
-                                    self.start_level(2, getattr(self, "current_difficulty", None))
-                                elif name == "btn_victory_menu":
-                                    self.game_state = "START_SCREEN"
-                                break
+                    elif current_state == "LOBBY" and not (self.system_menu.key_panel_open or self.system_menu.is_open):
+                        self.lobby.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=stage_pos or (-1, -1)))
+                elif event.type == pygame.MOUSEBUTTONDOWN:
+                    self._handle_pointer_down(self._map_mouse_to_stage(event.pos), event.button)
+                elif event.type == pygame.MOUSEBUTTONUP:
+                    self._handle_pointer_up(self._map_mouse_to_stage(event.pos), event.button)
                 elif event.type == pygame.KEYDOWN:
+                    if self.system_menu.key_panel_open:
+                        self.handle_key(event.key)
+                        continue
                     if event.key == pygame.K_F9:
                         self._init_display(1.0, fullscreen=False, explicit=True)
                         continue
@@ -4932,8 +4903,11 @@ class Game:
                             self.handle_key(event.key)
                 elif event.type == pygame.KEYUP:
                     if hasattr(self, "player") and self.player:
-                        self.player.key_up(event.key)
+                        key = self.system_menu.map_event_key(event.key)
+                        if key is not None:
+                            self.player.key_up(key)
                 elif event.type == pygame.WINDOWFOCUSLOST:
+                    self._cancel_pointer()
                     if getattr(self, "player", None):
                         self.player.clear_input()
             self.update(dt)

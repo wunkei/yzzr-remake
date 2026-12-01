@@ -1,0 +1,1396 @@
+{
+  "sources": {
+    "(SWF Data)\\scripts\\_assets\\assets.swf": "210f04a0aeb8880d09605808a2857f22d3a5e10b6b11627967c52d3e11425cca",
+    "yzzr_all_swf\\Panel_key_v1.swf": "b5bee032d0da375e31b088516824cb2157655e7c6a1cad12d8a446277afd4474"
+  },
+  "menu": {
+    "background": {
+      "image": "menu.png",
+      "rect": [
+        423.25,
+        282.55,
+        130,
+        250
+      ]
+    },
+    "buttons": {
+      "A": {
+        "source_id": 366,
+        "states": {
+          "selected": {
+            "image": "menu/A_selected.png",
+            "rect": [
+              447.0258,
+              344.7305,
+              20,
+              20
+            ]
+          },
+          "up": {
+            "image": "menu/A_up.png",
+            "rect": [
+              447.0258,
+              347.8631,
+              17,
+              17
+            ]
+          },
+          "hover": {
+            "image": "menu/A_hover.png",
+            "rect": [
+              447.0258,
+              347.8631,
+              17,
+              17
+            ]
+          },
+          "down": {
+            "image": "menu/A_down.png",
+            "rect": [
+              447.0258,
+              344.7305,
+              20,
+              20
+            ]
+          },
+          "hit": {
+            "image": "menu/A_hit.png",
+            "rect": [
+              447.0258,
+              347.8631,
+              17,
+              17
+            ]
+          }
+        }
+      },
+      "C": {
+        "source_id": 366,
+        "states": {
+          "selected": {
+            "image": "menu/C_selected.png",
+            "rect": [
+              491.1258,
+              345.2805,
+              20,
+              20
+            ]
+          },
+          "up": {
+            "image": "menu/C_up.png",
+            "rect": [
+              491.1258,
+              348.4131,
+              17,
+              17
+            ]
+          },
+          "hover": {
+            "image": "menu/C_hover.png",
+            "rect": [
+              491.1258,
+              348.4131,
+              17,
+              17
+            ]
+          },
+          "down": {
+            "image": "menu/C_down.png",
+            "rect": [
+              491.1258,
+              345.2805,
+              20,
+              20
+            ]
+          },
+          "hit": {
+            "image": "menu/C_hit.png",
+            "rect": [
+              491.1258,
+              348.4131,
+              17,
+              17
+            ]
+          }
+        }
+      },
+      "key_mc": {
+        "source_id": 371,
+        "states": {
+          "up": {
+            "image": "menu/key_mc_up.png",
+            "rect": [
+              444.25,
+              408.7,
+              88,
+              17
+            ]
+          },
+          "hover": {
+            "image": "menu/key_mc_hover.png",
+            "rect": [
+              444.25,
+              408.7,
+              88,
+              19
+            ]
+          },
+          "down": {
+            "image": "menu/key_mc_down.png",
+            "rect": [
+              444.25,
+              408.7,
+              88,
+              17
+            ]
+          },
+          "hit": {
+            "image": "menu/key_mc_hit.png",
+            "rect": [
+              434.25,
+              404.7,
+              107,
+              25
+            ]
+          }
+        }
+      },
+      "save_mc": {
+        "source_id": 376,
+        "states": {
+          "up": {
+            "image": "menu/save_mc_up.png",
+            "rect": [
+              445.25,
+              442.875,
+              88,
+              16
+            ]
+          },
+          "hover": {
+            "image": "menu/save_mc_hover.png",
+            "rect": [
+              445.25,
+              441.875,
+              88,
+              18
+            ]
+          },
+          "down": {
+            "image": "menu/save_mc_down.png",
+            "rect": [
+              445.25,
+              442.875,
+              88,
+              16
+            ]
+          },
+          "hit": {
+            "image": "menu/save_mc_hit.png",
+            "rect": [
+              429.25,
+              436.875,
+              118,
+              29
+            ]
+          }
+        }
+      },
+      "city_mc": {
+        "source_id": 381,
+        "states": {
+          "up": {
+            "image": "menu/city_mc_up.png",
+            "rect": [
+              446.625,
+              474.95,
+              88,
+              16
+            ]
+          },
+          "hover": {
+            "image": "menu/city_mc_hover.png",
+            "rect": [
+              446.625,
+              473.95,
+              88,
+              18
+            ]
+          },
+          "down": {
+            "image": "menu/city_mc_down.png",
+            "rect": [
+              446.625,
+              474.95,
+              88,
+              16
+            ]
+          },
+          "hit": {
+            "image": "menu/city_mc_hit.png",
+            "rect": [
+              428.625,
+              468.95,
+              119,
+              42
+            ]
+          }
+        }
+      },
+      "gameStop_btn": {
+        "source_id": 387,
+        "states": {
+          "up": {
+            "image": "menu/gameStop_btn_up.png",
+            "rect": [
+              444.65,
+              372.375,
+              90,
+              26
+            ]
+          },
+          "hover": {
+            "image": "menu/gameStop_btn_hover.png",
+            "rect": [
+              444.65,
+              372.375,
+              90,
+              26
+            ]
+          },
+          "down": {
+            "image": "menu/gameStop_btn_down.png",
+            "rect": [
+              444.65,
+              372.375,
+              90,
+              26
+            ]
+          },
+          "hit": {
+            "image": "menu/gameStop_btn_hit.png",
+            "rect": [
+              428.65,
+              372.375,
+              119,
+              26
+            ]
+          }
+        }
+      }
+    },
+    "time_position": [
+      537.25,
+      443.5
+    ]
+  },
+  "pause": {
+    "image": "pause.png",
+    "rect": [
+      0.0,
+      0.0,
+      940,
+      580
+    ]
+  },
+  "keys": {
+    "background": {
+      "image": "keys.png",
+      "rect": [
+        -232.425,
+        -172.45,
+        1325,
+        921
+      ]
+    },
+    "buttons": {
+      "reset": {
+        "source_id": 10,
+        "states": {
+          "up": {
+            "image": "keys/reset_up.png",
+            "rect": [
+              173.3,
+              491.55,
+              160,
+              45
+            ]
+          },
+          "hover": {
+            "image": "keys/reset_hover.png",
+            "rect": [
+              173.3,
+              491.55,
+              160,
+              45
+            ]
+          },
+          "down": {
+            "image": "keys/reset_down.png",
+            "rect": [
+              173.3,
+              491.55,
+              160,
+              45
+            ]
+          },
+          "hit": {
+            "image": "keys/reset_hit.png",
+            "rect": [
+              173.3,
+              491.55,
+              160,
+              45
+            ]
+          }
+        }
+      },
+      "confirm": {
+        "source_id": 96,
+        "states": {
+          "up": {
+            "image": "keys/confirm_up.png",
+            "rect": [
+              648.2,
+              491.55,
+              81,
+              45
+            ]
+          },
+          "hover": {
+            "image": "keys/confirm_hover.png",
+            "rect": [
+              648.2,
+              491.55,
+              81,
+              45
+            ]
+          },
+          "down": {
+            "image": "keys/confirm_down.png",
+            "rect": [
+              648.2,
+              491.55,
+              81,
+              45
+            ]
+          },
+          "hit": {
+            "image": "keys/confirm_hit.png",
+            "rect": [
+              648.2,
+              491.55,
+              81,
+              45
+            ]
+          }
+        }
+      },
+      "player1": {
+        "source_id": 104,
+        "states": {
+          "up": {
+            "image": "keys/player1_up.png",
+            "rect": [
+              394.9,
+              491.55,
+              81,
+              45
+            ]
+          },
+          "hover": {
+            "image": "keys/player1_hover.png",
+            "rect": [
+              394.9,
+              491.55,
+              81,
+              45
+            ]
+          },
+          "down": {
+            "image": "keys/player1_down.png",
+            "rect": [
+              394.9,
+              491.55,
+              81,
+              45
+            ]
+          },
+          "hit": {
+            "image": "keys/player1_hit.png",
+            "rect": [
+              394.9,
+              491.55,
+              81,
+              45
+            ]
+          }
+        }
+      },
+      "close": {
+        "source_id": 121,
+        "states": {
+          "up": {
+            "image": "keys/close_up.png",
+            "rect": [
+              792.6,
+              15.7,
+              49,
+              47
+            ]
+          },
+          "hover": {
+            "image": "keys/close_hover.png",
+            "rect": [
+              792.6,
+              15.7,
+              49,
+              47
+            ]
+          },
+          "down": {
+            "image": "keys/close_down.png",
+            "rect": [
+              792.6,
+              15.7,
+              49,
+              47
+            ]
+          },
+          "hit": {
+            "image": "keys/close_hit.png",
+            "rect": [
+              792.6,
+              15.7,
+              49,
+              47
+            ]
+          }
+        }
+      }
+    },
+    "slots": {
+      "p1_0": [
+        330.2,
+        76.35
+      ],
+      "p1_2": [
+        262.75,
+        111.85
+      ],
+      "p1_1": [
+        330.45,
+        111.85
+      ],
+      "p1_3": [
+        399.55,
+        111.85
+      ],
+      "p1_11": [
+        539.4,
+        111.85
+      ],
+      "p1_12": [
+        611.85,
+        111.85
+      ],
+      "p1_13": [
+        683.75,
+        111.85
+      ],
+      "p1_14": [
+        229.55,
+        209.05
+      ],
+      "p1_6": [
+        512.85,
+        376.75
+      ],
+      "p1_5": [
+        409.35,
+        376.75
+      ],
+      "p1_4": [
+        310.5,
+        376.75
+      ],
+      "p1_7": [
+        264.9,
+        329.8
+      ],
+      "p1_8": [
+        364.0,
+        329.8
+      ],
+      "p1_9": [
+        467.35,
+        329.8
+      ],
+      "p1_10": [
+        563.5,
+        329.8
+      ],
+      "p1_15": [
+        619.5,
+        376.75
+      ]
+    },
+    "frames": {
+      "k0": {
+        "image": "keys/key_k0.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "kx": {
+        "image": "keys/key_kx.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k65": {
+        "image": "keys/key_k65.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k66": {
+        "image": "keys/key_k66.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k67": {
+        "image": "keys/key_k67.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k68": {
+        "image": "keys/key_k68.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k69": {
+        "image": "keys/key_k69.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k70": {
+        "image": "keys/key_k70.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k71": {
+        "image": "keys/key_k71.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k72": {
+        "image": "keys/key_k72.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k73": {
+        "image": "keys/key_k73.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k74": {
+        "image": "keys/key_k74.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k75": {
+        "image": "keys/key_k75.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k76": {
+        "image": "keys/key_k76.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k77": {
+        "image": "keys/key_k77.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k78": {
+        "image": "keys/key_k78.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k79": {
+        "image": "keys/key_k79.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k80": {
+        "image": "keys/key_k80.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k81": {
+        "image": "keys/key_k81.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k82": {
+        "image": "keys/key_k82.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k83": {
+        "image": "keys/key_k83.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k84": {
+        "image": "keys/key_k84.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k85": {
+        "image": "keys/key_k85.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k86": {
+        "image": "keys/key_k86.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k87": {
+        "image": "keys/key_k87.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k88": {
+        "image": "keys/key_k88.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k89": {
+        "image": "keys/key_k89.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k90": {
+        "image": "keys/key_k90.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k219": {
+        "image": "keys/key_k219.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k221": {
+        "image": "keys/key_k221.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k220": {
+        "image": "keys/key_k220.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k188": {
+        "image": "keys/key_k188.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k190": {
+        "image": "keys/key_k190.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k191": {
+        "image": "keys/key_k191.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k192": {
+        "image": "keys/key_k192.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k32": {
+        "image": "keys/key_k32.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k186": {
+        "image": "keys/key_k186.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k222": {
+        "image": "keys/key_k222.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k38": {
+        "image": "keys/key_k38.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k40": {
+        "image": "keys/key_k40.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k37": {
+        "image": "keys/key_k37.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k39": {
+        "image": "keys/key_k39.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k48": {
+        "image": "keys/key_k48.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k49": {
+        "image": "keys/key_k49.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k50": {
+        "image": "keys/key_k50.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k51": {
+        "image": "keys/key_k51.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k52": {
+        "image": "keys/key_k52.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k53": {
+        "image": "keys/key_k53.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k54": {
+        "image": "keys/key_k54.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k55": {
+        "image": "keys/key_k55.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k56": {
+        "image": "keys/key_k56.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k57": {
+        "image": "keys/key_k57.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k187": {
+        "image": "keys/key_k187.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k189": {
+        "image": "keys/key_k189.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k96": {
+        "image": "keys/key_k96.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k97": {
+        "image": "keys/key_k97.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k98": {
+        "image": "keys/key_k98.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k99": {
+        "image": "keys/key_k99.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k100": {
+        "image": "keys/key_k100.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k101": {
+        "image": "keys/key_k101.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k102": {
+        "image": "keys/key_k102.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k103": {
+        "image": "keys/key_k103.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k104": {
+        "image": "keys/key_k104.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k105": {
+        "image": "keys/key_k105.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k107": {
+        "image": "keys/key_k107.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k109": {
+        "image": "keys/key_k109.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k111": {
+        "image": "keys/key_k111.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k106": {
+        "image": "keys/key_k106.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k110": {
+        "image": "keys/key_k110.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      },
+      "k34": {
+        "image": "keys/key_k34.png",
+        "rect": [
+          -4.375,
+          4.725,
+          39,
+          36
+        ]
+      }
+    },
+    "labels": {
+      "k0": 1,
+      "kx": 2,
+      "k65": 3,
+      "k66": 4,
+      "k67": 5,
+      "k68": 6,
+      "k69": 7,
+      "k70": 8,
+      "k71": 9,
+      "k72": 10,
+      "k73": 11,
+      "k74": 12,
+      "k75": 13,
+      "k76": 14,
+      "k77": 15,
+      "k78": 16,
+      "k79": 17,
+      "k80": 18,
+      "k81": 19,
+      "k82": 20,
+      "k83": 21,
+      "k84": 22,
+      "k85": 23,
+      "k86": 24,
+      "k87": 25,
+      "k88": 26,
+      "k89": 27,
+      "k90": 28,
+      "k219": 31,
+      "k221": 32,
+      "k220": 33,
+      "k188": 34,
+      "k190": 35,
+      "k191": 36,
+      "k192": 37,
+      "k32": 38,
+      "k186": 39,
+      "k222": 40,
+      "k38": 43,
+      "k40": 44,
+      "k37": 45,
+      "k39": 46,
+      "k48": 49,
+      "k49": 50,
+      "k50": 51,
+      "k51": 52,
+      "k52": 53,
+      "k53": 54,
+      "k54": 55,
+      "k55": 56,
+      "k56": 57,
+      "k57": 58,
+      "k187": 59,
+      "k189": 60,
+      "k96": 63,
+      "k97": 64,
+      "k98": 65,
+      "k99": 66,
+      "k100": 67,
+      "k101": 68,
+      "k102": 69,
+      "k103": 70,
+      "k104": 71,
+      "k105": 72,
+      "k107": 73,
+      "k109": 74,
+      "k111": 75,
+      "k106": 76,
+      "k110": 77,
+      "k34": 78
+    },
+    "selection": {
+      "hover": {
+        "image": "keys/selection_hover.png",
+        "rect": [
+          3.95,
+          8.9,
+          23,
+          20
+        ]
+      },
+      "selected": {
+        "image": "keys/selection_selected.png",
+        "rect": [
+          3.95,
+          8.9,
+          23,
+          20
+        ]
+      }
+    },
+    "warning": {
+      "background": {
+        "image": "keys/warning.png",
+        "rect": [
+          0.05,
+          0.5,
+          900,
+          600
+        ]
+      },
+      "buttons": {
+        "warning_cancel": {
+          "states": {
+            "up": {
+              "image": "keys/warning_cancel_up.png",
+              "rect": [
+                497.15,
+                343.9,
+                82,
+                34
+              ]
+            },
+            "hover": {
+              "image": "keys/warning_cancel_hover.png",
+              "rect": [
+                497.15,
+                343.9,
+                82,
+                34
+              ]
+            },
+            "down": {
+              "image": "keys/warning_cancel_down.png",
+              "rect": [
+                497.15,
+                343.9,
+                82,
+                34
+              ]
+            },
+            "hit": {
+              "image": "keys/warning_cancel_hit.png",
+              "rect": [
+                497.15,
+                343.9,
+                82,
+                34
+              ]
+            }
+          }
+        },
+        "warning_ok": {
+          "states": {
+            "up": {
+              "image": "keys/warning_ok_up.png",
+              "rect": [
+                393.15,
+                343.9,
+                82,
+                34
+              ]
+            },
+            "hover": {
+              "image": "keys/warning_ok_hover.png",
+              "rect": [
+                393.15,
+                343.9,
+                82,
+                34
+              ]
+            },
+            "down": {
+              "image": "keys/warning_ok_down.png",
+              "rect": [
+                393.15,
+                343.9,
+                82,
+                34
+              ]
+            },
+            "hit": {
+              "image": "keys/warning_ok_hit.png",
+              "rect": [
+                393.15,
+                343.9,
+                82,
+                34
+              ]
+            }
+          }
+        },
+        "warning_close": {
+          "states": {
+            "up": {
+              "image": "keys/warning_close_up.png",
+              "rect": [
+                650.25,
+                117.55,
+                49,
+                47
+              ]
+            },
+            "hover": {
+              "image": "keys/warning_close_hover.png",
+              "rect": [
+                650.25,
+                117.55,
+                49,
+                47
+              ]
+            },
+            "down": {
+              "image": "keys/warning_close_down.png",
+              "rect": [
+                650.25,
+                117.55,
+                49,
+                47
+              ]
+            },
+            "hit": {
+              "image": "keys/warning_close_hit.png",
+              "rect": [
+                650.25,
+                117.55,
+                49,
+                47
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

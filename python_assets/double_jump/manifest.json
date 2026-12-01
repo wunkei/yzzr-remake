@@ -1,0 +1,90 @@
+{
+  "source": "yzzr_all_swf/newMc_v1840.swf",
+  "source_sha256": "8a6aee6c69adb5ecea8fb0f96c49ba69bf3f7b5f353a27f167921013bc4fb6d8",
+  "symbol_id": 1476,
+  "source_class": "二段跳效果",
+  "logic_fps": 27,
+  "frame_count": 6,
+  "blend_mode": "screen",
+  "remove_at_final_frame": true,
+  "frames": {
+    "1": {
+      "image": "1.png",
+      "origin": [
+        86.4,
+        42.85
+      ],
+      "source_crop": [
+        0,
+        0,
+        171,
+        179
+      ]
+    },
+    "2": {
+      "image": "2.png",
+      "origin": [
+        86.4,
+        42.85
+      ],
+      "source_crop": [
+        0,
+        0,
+        171,
+        179
+      ]
+    },
+    "3": {
+      "image": "3.png",
+      "origin": [
+        86.4,
+        42.85
+      ],
+      "source_crop": [
+        0,
+        0,
+        171,
+        179
+      ]
+    },
+    "4": {
+      "image": "4.png",
+      "origin": [
+        86.4,
+        42.85
+      ],
+      "source_crop": [
+        0,
+        0,
+        171,
+        179
+      ]
+    },
+    "5": {
+      "image": "5.png",
+      "origin": [
+        86.4,
+        42.85
+      ],
+      "source_crop": [
+        0,
+        0,
+        171,
+        179
+      ]
+    },
+    "6": {
+      "image": "6.png",
+      "origin": [
+        86.4,
+        42.85
+      ],
+      "source_crop": [
+        0,
+        0,
+        1,
+        1
+      ]
+    }
+  }
+}

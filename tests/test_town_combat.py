@@ -41,7 +41,7 @@ class TownCombatTests(unittest.TestCase):
         game.player.visual = self.visual
         game.player_visual = self.visual
         game.enter_lobby(slot=1)
-        game.lobby.double_jump_unlocked = False
+        game.lobby.double_jump_unlocked = True
         game.lobby.gold = 500
         game.lobby.apply_player_skills(game.player)
         game.player.reset_state(x=x, ground_y=LOBBY_GROUND_Y)
@@ -60,16 +60,13 @@ class TownCombatTests(unittest.TestCase):
             for _ in range(count):
                 self.game.update(1.0 / 60)
 
-    def learn_double_jump(self):
+    def assert_source_double_jump(self):
         lobby = self.game.lobby
         lobby.open_modal("skill")
         lobby.draw(pygame.Surface((940, 580)))
-        button = lobby.hitboxes["learn_double_jump"]
-        lobby.handle_event(pygame.event.Event(
-            pygame.MOUSEBUTTONDOWN, button=1, pos=button.center,
-        ))
+        self.assertNotIn("learn_double_jump", lobby.hitboxes)
         self.assertTrue(lobby.double_jump_unlocked)
-        self.assertEqual(lobby.gold, 300)
+        self.assertEqual(lobby.gold, 500)
         self.assertEqual(self.game.player.max_jumps, 2)
         self.press(pygame.K_ESCAPE)
         self.assertIsNone(lobby.active_modal)
@@ -131,10 +128,10 @@ class TownCombatTests(unittest.TestCase):
         finally:
             player.visual = self.visual
 
-    def test_learning_double_jump_enables_second_airborne_jump(self):
+    def test_new_character_can_jump_twice_without_purchase(self):
         player = self.game.player
-        self.assertEqual(player.max_jumps, 1)
-        self.learn_double_jump()
+        self.assertEqual(player.max_jumps, 2)
+        self.assert_source_double_jump()
         self.press(pygame.K_k)
         self.tick(24)
         self.assertFalse(player.on_ground)
@@ -159,7 +156,7 @@ class TownCombatTests(unittest.TestCase):
 
     def test_learned_double_jump_survives_town_stage_and_full_player_reset(self):
         game = self.game
-        self.learn_double_jump()
+        self.assert_source_double_jump()
         original_player = game.player
         game.enter_lobby()
         self.assertEqual(game.player.max_jumps, 2)

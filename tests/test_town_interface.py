@@ -156,7 +156,7 @@ class OriginalTownInterfaceTests(unittest.TestCase):
         self.assertEqual(lobby.active_modal, "sel_map")
         lobby.draw(pygame.Surface((940, 580)))
         with patch.object(lobby, "handle_event", wraps=lobby.handle_event) as event:
-            self.assertTrue(game._handle_town_hud_pointer(lobby.hitboxes["stage_node_2"].center, down=False))
+            self.assertTrue(game._handle_town_hud_pointer(lobby.hitboxes["stage_node_1"].center, down=False))
             event.assert_not_called()
         self.assertIsNone(lobby.sel_map.sub_panel)
         self.assertIsNone(lobby.town_interface.pressed_button)
@@ -189,9 +189,16 @@ class OriginalTownInterfaceTests(unittest.TestCase):
         self.assertTrue(game._handle_town_hud_pointer(pos, down=True))
         self.assertEqual(game.game_state, "LOBBY")
         self.assertTrue(game._handle_town_hud_pointer(pos, down=False))
+        self.assertTrue(game.system_menu.is_open)
+        self.assertEqual(game.game_state, "LOBBY")
+        pause = game.system_menu.controls()["gameStop_btn"]
+        game._handle_pointer_down(pause.center)
         self.assertEqual(game.game_state, "PAUSED")
         self.assertEqual(game._pause_return_state, "LOBBY")
-        game.handle_key(pygame.K_ESCAPE)
+        game._handle_pointer_up(pause.center)
+        self.assertEqual(game.game_state, "PAUSED")
+        game._handle_pointer_down((400, 300))
+        game._handle_pointer_up((400, 300))
         self.assertEqual(game.game_state, "LOBBY")
         self.assertEqual((game.player.rect, lobby.camera_x, game.current_slot), before)
 

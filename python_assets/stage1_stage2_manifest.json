@@ -916,7 +916,9 @@
           55
         ],
         "up": "settlement/winshow_re_up.png",
-        "over": "settlement/winshow_re_over.png"
+        "over": "settlement/winshow_re_over.png",
+        "down": "settlement/winshow_re_down.png",
+        "hit": "settlement/winshow_re_hit.png"
       },
       "back_btn": {
         "pos": [
@@ -928,7 +930,9 @@
           51
         ],
         "up": "settlement/winshow_back_up.png",
-        "over": "settlement/winshow_back_over.png"
+        "over": "settlement/winshow_back_over.png",
+        "down": "settlement/winshow_back_down.png",
+        "hit": "settlement/winshow_back_hit.png"
       },
       "texts": {
         "time_txt": [
@@ -987,7 +991,9 @@
           60
         ],
         "up": "settlement/gameover_re_up.png",
-        "over": "settlement/gameover_re_over.png"
+        "over": "settlement/gameover_re_over.png",
+        "down": "settlement/gameover_re_down.png",
+        "hit": "settlement/gameover_re_hit.png"
       },
       "back_btn": {
         "pos": [
@@ -999,7 +1005,9 @@
           56
         ],
         "up": "settlement/gameover_back_up.png",
-        "over": "settlement/gameover_back_over.png"
+        "over": "settlement/gameover_back_over.png",
+        "down": "settlement/gameover_back_down.png",
+        "hit": "settlement/gameover_back_hit.png"
       }
     }
   }

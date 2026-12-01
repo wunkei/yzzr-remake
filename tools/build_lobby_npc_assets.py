@@ -7,6 +7,7 @@ half their original height. Keep native pixels and crop alpha bounds instead.
 """
 
 from pathlib import Path
+import json
 
 from PIL import Image, ImageOps
 
@@ -28,6 +29,7 @@ NPC_ASSETS = (
 
 def build_lobby_npc_assets() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    manifest = {"source": "Map0_v1910/buttons", "npcs": {}}
     for directory, filename, mirror_x in NPC_ASSETS:
         source = SOURCE / directory / "1_up.png"
         with Image.open(source) as original:
@@ -39,7 +41,26 @@ def build_lobby_npc_assets() -> None:
         if mirror_x:
             image = ImageOps.mirror(image)
         image.save(OUTPUT / filename)
+        # All four SimpleButton states share the same source canvas. Retain
+        # the over state's speech/glow and the deliberately separate hit art.
+        states = {}
+        for name, source_name in (("up", "1_up.png"), ("hover", "2_over.png"),
+                                  ("down", "3_down.png"), ("hit", "4_hittest.png")):
+            with Image.open(SOURCE / directory / source_name) as original:
+                state = original.convert("RGBA")
+            if mirror_x:
+                state = ImageOps.mirror(state)
+            state_name = f"{Path(filename).stem}_{name}.png"
+            state.save(OUTPUT / state_name)
+            states[name] = state_name
+            if name == "up":
+                registered_bounds = state.getchannel("A").getbbox()
+        manifest["npcs"][Path(filename).stem] = {
+            "source_button": directory, "states": states,
+            "up_bounds": list(registered_bounds), "mirror_x": mirror_x,
+        }
         print(f"{filename}: {image.width}x{image.height}")
+    (OUTPUT / "npc_buttons.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

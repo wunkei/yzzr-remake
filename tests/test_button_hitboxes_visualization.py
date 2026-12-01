@@ -34,14 +34,15 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         for slot in range(1, 9):
             self.assertIn(f"slot_{slot}", s.hitboxes)
             slot_rect = s.hitboxes[f"slot_{slot}"]
-            self.assertIn(slot_rect.width, (274, 300))
-            self.assertEqual(slot_rect.height, 76)
+            self.assertGreaterEqual(slot_rect.width, 262)
+            self.assertLessEqual(slot_rect.width, 266)
+            self.assertEqual(slot_rect.height, 64)
 
         # Hitbox overlay drawing
         self.game.show_hitboxes = True
         self.game.draw_ui_hitboxes_overlay(surf, s.hitboxes, (200, 200))
 
-    def test_right_menu_buttons_clickable_at_any_time(self):
+    def test_right_menu_buttons_yield_to_save_modal(self):
         s = StartScreen()
         # 1. On initial start, panel is "updates", but right 4 buttons must exist and be clickable
         self.assertEqual(s.panel, "updates")
@@ -55,7 +56,11 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         self.assertEqual(res, "load_game")
         self.assertEqual(s.panel, "load")
 
-        # Directly clicking new_game from load panel
+        # Source loadXX hides the right menu while the save panel is open.
+        s.draw()
+        self.assertNotIn("new_game", s.hitboxes)
+        self.assertIsNone(s.click(load_rect.center))
+        self.assertEqual(s.click(s.hitboxes["save_close"].center), "close_saves")
         s.draw()
         new_rect = s.hitboxes["new_game"]
         res2 = s.click(new_rect.center)
@@ -110,7 +115,7 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         lobby.draw(self.game.screen)
         self.assertIn("modal_close", lobby.hitboxes)
         self.assertIn("stage_node_1", lobby.hitboxes)
-        self.assertIn("stage_node_2", lobby.hitboxes)
+        self.assertNotIn("stage_node_2", lobby.hitboxes)
         self.assertIsNotNone(getattr(lobby.hitboxes["stage_node_1"], "mask", None))
 
         # Hitbox overlay test on world map
@@ -127,24 +132,11 @@ class TestButtonHitboxVisualization(unittest.TestCase):
     def test_paused_menu_hitboxes_and_clicks(self):
         self.game.game_state = "PAUSED"
         self.game.draw()
-        for expected in ("btn_pause_resume", "btn_pause_restart", "btn_pause_lobby", "btn_pause_menu"):
-            self.assertIn(expected, self.game.menu_hitboxes)
-            r = self.game.menu_hitboxes[expected]
-            self.assertGreater(r.width, 100)
-            self.assertGreater(r.height, 20)
-
-        # Click resume
-        resume_rect = self.game.menu_hitboxes["btn_pause_resume"]
-        ev = pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=resume_rect.center)
-        pygame.event.post(ev)
-        # Pump event in game loop logic
-        for e in pygame.event.get():
-            if e.type == pygame.MOUSEBUTTONUP and e.button == 1:
-                for name, rect in self.game.menu_hitboxes.items():
-                    if rect.collidepoint(e.pos):
-                        if name == "btn_pause_resume":
-                            self.game.game_state = "PLAYING"
-        self.assertEqual(self.game.game_state, "PLAYING")
+        self.assertEqual(set(self.game.menu_hitboxes), {'btn_pause_resume'})
+        self.assertEqual(tuple(self.game.menu_hitboxes['btn_pause_resume']), (0,0,WIDTH,HEIGHT))
+        self.game._handle_pointer_down((12, 18))
+        self.game._handle_pointer_up((12, 18))
+        self.assertEqual(self.game.game_state, 'PLAYING')
 
     def test_game_over_and_victory_hitboxes(self):
         self.game.game_state = "GAME_OVER"
@@ -162,15 +154,9 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         for expected in ("btn_winshow_retry", "btn_winshow_back", "btn_levelclear_lobby"):
             self.assertIn(expected, self.game.menu_hitboxes)
 
-    def test_hitbox_pill_toggle(self):
+    def test_debug_hitboxes_remain_keyboard_only(self):
         self.assertFalse(self.game.show_hitboxes)
-        pill = self.game.hitbox_pill_rect
-        self.assertGreater(pill.width, 100)
-        self.assertGreater(pill.height, 20)
-
-        # Toggle via pill collidepoint
-        if pill.collidepoint(pill.center):
-            self.game.show_hitboxes = not self.game.show_hitboxes
+        self.game.handle_key(pygame.K_F3)
         self.assertTrue(self.game.show_hitboxes)
 
     def test_content_hitbox_mask_collision(self):
@@ -192,11 +178,13 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         s.panel = "new_save"
         s.draw()
 
-        # All 8 save slots must be full 300px width
+        # The original transparent Shape4250 covers only the text field;
+        # the decorative slot number and halo are not part of its geometry.
         for slot in range(1, 9):
             rect = s.hitboxes[f"slot_{slot}"]
-            self.assertEqual(rect.width, 300, f"slot_{slot} should be 300px wide")
-            self.assertEqual(rect.height, 76)
+            self.assertGreaterEqual(rect.width, 262)
+            self.assertLessEqual(rect.width, 266)
+            self.assertEqual(rect.height, 64)
 
         # save_close button must be placed at (767, 84) matching 7385 socket
         self.assertIn("save_close", s.hitboxes)
@@ -205,7 +193,9 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         self.assertEqual(close_hb.top, 84)
         self.assertIsNotNone(getattr(close_hb, "mask", None))
 
-        # Right-side buttons must have content masks
+        # After closing the modal, right-side buttons use content masks.
+        s.click(close_hb.center)
+        s.draw()
         for btn_name in ("new_game", "load_game", "instructions", "updates"):
             self.assertIn(btn_name, s.hitboxes)
             hb = s.hitboxes[btn_name]
@@ -230,11 +220,11 @@ class TestButtonHitboxVisualization(unittest.TestCase):
         self.assertLessEqual(w2.top, 290, "weapon_2 must include fist claw")
         self.assertIsNotNone(getattr(w2, "mask", None))
 
-        # weapon_3 uses the dao's original silhouette, but Flash has no click listener for it
+        # v19200 binds dao as well; its profession is unavailable in Python.
         w3 = ws.hitboxes["weapon_3"]
         self.assertLessEqual(w3.top, 60, "weapon_3 must include katana hilt")
         self.assertIsNotNone(getattr(w3, "mask", None))
-        self.assertIsNone(ws.handle_click(w3.center))
+        self.assertEqual(ws.handle_click(w3.center), "weapon_3_locked")
 
         # Reset and confirm use their original shaped SimpleButton hit-test art.
         reset = ws.hitboxes["reset"]

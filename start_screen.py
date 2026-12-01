@@ -8,6 +8,7 @@ frames come from the repository's extracted original SWF resources.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import webbrowser
 from pathlib import Path
@@ -166,14 +167,15 @@ class StartScreen:
         self.save_entries = self._normalize_save_entries(save_entries)
         self.hitboxes: dict[str, pygame.Rect] = {}
         self.mouse_position: tuple[int, int] | None = None
+        self._pointer_capture: tuple[str, tuple[str, str | None]] | None = None
         self.animation_time = 0.0
-        self._hover_amount: dict[str, float] = {}
-        self._hover_target: dict[str, bool] = {}
+        self._button_down: dict[int, pygame.Surface] = {}
         self._background_frame_counts = {
             sprite_id: len(tuple((SPRITE_DIR / f"DefineSprite_{sprite_id}").glob("*.png")))
             for sprite_id in BACKGROUND_ANIMATIONS
         }
         self._new_save_title: pygame.Surface | None = None
+        self._save_interactions = json.loads((ASSET_DIR.parent / "save_interactions.json").read_text(encoding="utf-8"))
 
     def set_render_scale(self, scale: float) -> None:
         """Resize the backing canvas & FreeType fonts to render natively at physical HiDPI resolution."""
@@ -228,12 +230,15 @@ class StartScreen:
                 return image.convert_alpha() if pygame.display.get_surface() is not None else image
 
             up, over, hittest = load("1_up"), load("2_over"), load("4_hittest")
+            # In this source SWF most buttons have the same over/down art.
+            down_path = BUTTON_DIR / f"DefineButton2_{button_id}" / "3_down.png"
+            self._button_down[button_id] = load("3_down") if down_path.is_file() else over
             if up.get_size() != over.get_size() or up.get_size() != hittest.get_size():
                 raise ValueError(f"Mismatched original frames for button {button_id}")
             full_bounds = up.get_rect()
             local_hitbox = hittest.get_bounding_rect(min_alpha=15).clip(full_bounds)
             if local_hitbox.width <= 0 or local_hitbox.height <= 0:
-                local_hitbox = full_bounds
+                raise ValueError(f"Original button {button_id} has no exported hit geometry")
             sub_hittest = hittest.subsurface(local_hitbox)
             local_mask = pygame.mask.from_surface(sub_hittest, 15)
             self._button_states[button_id] = (
@@ -305,44 +310,79 @@ class StartScreen:
             hitbox = ContentHitbox(hitbox_rect, mask=scaled_mask, tag=name)
         self.hitboxes[name] = hitbox
         hovered = self.mouse_position is not None and hitbox.collidepoint(self.mouse_position)
-        self._hover_target[name] = hovered
-        self._hover_amount.setdefault(name, 0.0)
-        amount = self._hover_amount.get(name, 0.0)
-
+        # Flash SimpleButton switches state on the pointer event, without an
+        # extra crossfade or a drawn outline around the hit-test shape.
+        if name in {entry[0] for entry in (*self.MENU_BUTTONS, *self.MODE_BUTTONS)} | {"age"}:
+            panel = self._active_panel_rect()
+            if self.panel in ("load", "new_save") or (panel is not None and self.mouse_position is not None
+                                                       and panel.collidepoint(self.mouse_position)):
+                hovered = False
+        pressed = hovered and self._pointer_capture == (name, self._pointer_context())
         phys_target = scale_rect(target_rect, s)
-        up_draw = scale_surface_cached(up, phys_target.size)
-        self.canvas.blit(up_draw, phys_target)
-        if amount > 0.001:
-            over_draw = scale_surface_cached(over, phys_target.size).copy()
-            over_draw.set_alpha(round(255 * min(1.0, amount)))
-            self.canvas.blit(over_draw, phys_target)
-            phys_hb = scale_rect(hitbox, s)
-            border_surf = pygame.Surface((phys_hb.width, phys_hb.height), pygame.SRCALPHA)
-            alpha = round(170 * min(1.0, max(amount, 0.4)))
-            line_w = max(2, round(2 * s))
-            if hitbox.mask is not None:
-                outline = hitbox.mask.outline()
-                if len(outline) > 2:
-                    pts = [(round(px * s), round(py * s)) for px, py in outline]
-                    pygame.draw.lines(border_surf, (255, 220, 110, alpha), True, pts, line_w)
-            else:
-                pygame.draw.rect(border_surf, (255, 220, 110, alpha), border_surf.get_rect(), line_w, border_radius=round(6 * s))
-            self.canvas.blit(border_surf, phys_hb.topleft)
+        state = self._button_down[button_id] if pressed else over if hovered else up
+        self.canvas.blit(scale_surface_cached(state, phys_target.size), phys_target)
         return hitbox
+
+    def _active_panel_rect(self) -> pygame.Rect | None:
+        if self.panel in ("load", "new_save"):
+            return pygame.Rect(106, 47, 728, 486)
+        panel_id = {"updates": 7361, "instructions": 7267, "age": 7380}.get(self.panel)
+        return self.PANEL_RECTS.get(panel_id)
 
     def set_mouse_position(self, position: tuple[int, int] | None) -> None:
         """Set the pointer in 940×580 scene coordinates (or None outside the stage)."""
         self.mouse_position = position
 
+    def _pointer_context(self) -> tuple[str, str | None]:
+        return self.menu_mode, self.panel
+
+    def _pointer_target(self, position: tuple[int, int] | None) -> str | None:
+        if position is None or not pygame.Rect((0, 0), STAGE_SIZE).collidepoint(position):
+            return None
+        if self.panel in ("load", "new_save"):
+            names = ("save_close", *(f"slot_{slot}" for slot in range(1, 9)))
+        else:
+            names = []
+            if self.panel in ("updates", "instructions", "age"):
+                names.append("panel_back")
+                if self.panel == "updates":
+                    names.append("history_updates")
+                for name in names:
+                    if name in self.hitboxes and self.hitboxes[name].collidepoint(position):
+                        return name
+                if self._active_panel_rect().collidepoint(position):
+                    return None
+            buttons = self.MODE_BUTTONS if self.menu_mode == "mode" else self.MENU_BUTTONS
+            names = [*(entry[0] for entry in buttons), "age"]
+        return next((name for name in names if name in self.hitboxes
+                     and self.hitboxes[name].collidepoint(position)), None)
+
+    def pointer_down(self, position: tuple[int, int] | None) -> bool:
+        """Capture a foreground button; dragging in from elsewhere never clicks."""
+        self.mouse_position = position
+        self.draw()
+        target = self._pointer_target(position)
+        self._pointer_capture = (target, self._pointer_context()) if target else None
+        return target is not None
+
+    def pointer_up(self, position: tuple[int, int] | None) -> str | None:
+        capture, self._pointer_capture = self._pointer_capture, None
+        self.mouse_position = position
+        if capture is None or capture[1] != self._pointer_context():
+            return None
+        self.draw()
+        if self._pointer_target(position) == capture[0]:
+            return self.click(position)
+        return None
+
+    def cancel_pointer(self) -> None:
+        self._pointer_capture = None
+        self.mouse_position = None
+
     def update(self, delta_seconds: float) -> None:
-        """Advance the original 27 FPS background loops and hover transitions."""
+        """Advance the original 27 FPS background loops."""
         delta_seconds = max(0.0, min(float(delta_seconds), 0.1))
         self.animation_time += delta_seconds
-        blend = min(1.0, delta_seconds * 8.0)
-        for name in tuple(self._hover_amount):
-            target = 1.0 if self._hover_target.get(name, False) else 0.0
-            amount = self._hover_amount[name] + (target - self._hover_amount[name]) * blend
-            self._hover_amount[name] = 0.0 if amount < 0.005 else amount
 
     def _draw_base(self) -> None:
         s = self.render_scale
@@ -404,6 +444,8 @@ class StartScreen:
             name: rect for name, rect in self.hitboxes.items()
             if name in ("age", "version", "history_updates")
         }
+        if self.panel in ("load", "new_save"):
+            return
         buttons = self.MODE_BUTTONS if self.menu_mode == "mode" else self.MENU_BUTTONS
         for name, asset_id, pos in buttons:
             self._draw_button(name, asset_id, pos)
@@ -487,28 +529,27 @@ class StartScreen:
             self.canvas.blit(title, title.get_rect(center=scale_point((106 + 364, 47 + 45), s)))
         self.hitboxes["save_panel"] = ContentHitbox(panel_rect, border_radius=12, tag="save_panel")
         self._draw_button("save_close", 7395, (767, 84))
-        row_ys = (188, 282, 375, 468)
-        col_xs = (126, 496)
-        text_xs = (306, 636)
         for row in range(4):
             for column in range(2):
                 slot = row * 2 + column + 1
-                slot_x = col_xs[column]
-                slot_cy = row_ys[row]
-                slot_w = 300
-                slot_rect = pygame.Rect(slot_x, slot_cy - 38, slot_w, 76)
-                self.hitboxes[f"slot_{slot}"] = ContentHitbox(slot_rect, border_radius=8, tag=f"slot_{slot}")
-                hovered = self.mouse_position is not None and slot_rect.collidepoint(self.mouse_position)
-                phys_slot = scale_rect(slot_rect, s)
-                if hovered:
-                    pygame.draw.rect(self.canvas, (85, 48, 26), phys_slot, border_radius=round(6 * s))
-                    pygame.draw.rect(self.canvas, (255, 215, 110), phys_slot, max(2, round(2 * s)), border_radius=round(6 * s))
-                else:
-                    pygame.draw.rect(self.canvas, (75, 45, 32), phys_slot, max(1, round(s)), border_radius=round(6 * s))
+                matrix = self._save_interactions["slots"][f"save{slot - 1}"]["matrix"]
+                origin_x, origin_y = self._save_interactions["origin"]
+                source_x, source_y = self._save_interactions["source_panel_position"]
+                image = self._button_state_set(4251)[0]
+                slot_rect = pygame.Rect(
+                    round(matrix[4] - origin_x * matrix[0] + panel_rect.x - source_x),
+                    round(matrix[5] - origin_y * matrix[1] + panel_rect.y - source_y),
+                    round(image.get_width() * matrix[0]), round(image.get_height() * matrix[1]),
+                )
+                hitbox = self._draw_button(f"slot_{slot}", 4251, slot_rect)
+                hovered = self.mouse_position is not None and hitbox.collidepoint(self.mouse_position)
                 text = self.save_entries[slot - 1]
                 lines = tuple(part.strip() for part in text.splitlines() if part.strip()) or ("空存档",)
-                cx = text_xs[column]
-                cy = slot_cy
+                text_info = self._save_interactions["texts"][f"txt_{slot - 1}"]
+                text_matrix = text_info["matrix"]
+                x0, x1, y0, y1 = text_info["bounds"]
+                cx = text_matrix[4] + (x0 + x1) * text_matrix[0] / 2 + panel_rect.x - source_x
+                cy = text_matrix[5] + (y0 + y1) * text_matrix[1] / 2 + panel_rect.y - source_y
                 if len(lines) == 1:
                     _crisp_text(self.canvas, lines[0], self.fonts[13], scale_point((cx, cy), s), (255, 235, 190) if hovered else (228, 222, 211), centered=True, shadow=(20, 15, 10))
                 else:
@@ -516,6 +557,7 @@ class StartScreen:
                     _crisp_text(self.canvas, lines[1], self.fonts[11], scale_point((cx, cy + 10), s), (240, 220, 170) if hovered else (218, 206, 188), centered=True, shadow=(20, 15, 10))
 
     def draw(self) -> pygame.Surface:
+        self.hitboxes.clear()
         self._draw_base()
         self._draw_menu()
         if self.panel == "updates":
@@ -526,18 +568,30 @@ class StartScreen:
             self._draw_age_notice()
         elif self.panel in ("load", "new_save"):
             self._draw_saves()
-        active_buttons = set(self._hover_target)
-        for name in tuple(self._hover_target):
-            if name not in self.hitboxes:
-                self._hover_target[name] = False
-        for name in tuple(self._hover_amount):
-            if name not in active_buttons:
-                self._hover_target[name] = False
         return self.canvas
 
     def click(self, position: tuple[int, int]) -> str | None:
         """Handle a click in 940×580 scene coordinates and return its action."""
-        # 1. Right-hand menu buttons (and mode buttons) can be pressed at any time
+        self._pointer_capture = None
+        # Resolve foreground controls before menu buttons; save panels are
+        # modal and a panel's painted background cannot click through.
+        if self.panel in ("load", "new_save"):
+            if self.hitboxes.get("save_close", pygame.Rect(0, 0, 0, 0)).collidepoint(position):
+                self.panel, self.menu_mode = None, "main"
+                return "close_saves"
+            for name, rect in self.hitboxes.items():
+                if name.startswith("slot_") and rect.collidepoint(position):
+                    return self._slot_action(int(name.removeprefix("slot_")))
+            return None
+        if self.panel in ("updates", "instructions", "age"):
+            if self.hitboxes.get("panel_back", pygame.Rect(0, 0, 0, 0)).collidepoint(position):
+                self.panel = "updates" if self.panel == "age" else None
+                return "close_panel"
+            if self.panel == "updates" and self.hitboxes.get("history_updates", pygame.Rect(0, 0, 0, 0)).collidepoint(position):
+                webbrowser.open(HISTORY_UPDATES_URL)
+                return "history_updates"
+            if self._active_panel_rect().collidepoint(position):
+                return None
         for name in ("new_game", "load_game", "instructions", "updates", "single", "double", "mode_back"):
             rect = self.hitboxes.get(name)
             if rect and rect.collidepoint(position):
@@ -561,24 +615,9 @@ class StartScreen:
                     self.panel = "new_save"
                 return name
 
-        # 2. Panel-specific and other hitboxes
-        if (self.panel == "updates" and self.hitboxes.get("history_updates", pygame.Rect(0, 0, 0, 0)).collidepoint(position)):
-            webbrowser.open(HISTORY_UPDATES_URL)
-            return "history_updates"
         if self.hitboxes.get("age", pygame.Rect(0, 0, 0, 0)).collidepoint(position):
             self.panel = "age" if self.panel != "age" else "updates"
             return "age_notice"
-        if self.panel in ("updates", "instructions", "age"):
-            if self.hitboxes.get("panel_back", pygame.Rect(0, 0, 0, 0)).collidepoint(position):
-                self.panel = "updates" if self.panel == "age" else None
-                return "close_panel"
-        elif self.panel in ("load", "new_save"):
-            if self.hitboxes.get("save_close", pygame.Rect(0, 0, 0, 0)).collidepoint(position):
-                self.panel, self.menu_mode = None, "main"
-                return "close_saves"
-            for name, rect in self.hitboxes.items():
-                if name.startswith("slot_") and rect.collidepoint(position):
-                    return self._slot_action(int(name.removeprefix("slot_")))
         return None
 
     def _slot_action(self, slot: int) -> str | None:
@@ -588,6 +627,7 @@ class StartScreen:
         return f"{self.panel}_slot_{slot}"
 
     def key_action(self, key: int) -> str | None:
+        self.cancel_pointer()
         if key == pygame.K_ESCAPE:
             if self.panel is not None:
                 self.panel = None
@@ -597,7 +637,7 @@ class StartScreen:
                 return "quit"
         elif key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
             if self.panel in ("new_save", "load"):
-                return f"{self.panel}_slot_1"
+                return self._slot_action(1)
             if self.menu_mode == "mode":
                 self.player_mode = "single"
                 self.panel = "new_save"
@@ -640,11 +680,12 @@ def run_window() -> None:
                 window = pygame.display.set_mode(event.size, pygame.RESIZABLE)
             elif event.type == pygame.MOUSEMOTION:
                 scene.set_mouse_position(_stage_position(event.pos, window.get_size()))
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                scene.pointer_down(_stage_position(event.pos, window.get_size()))
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-                position = _stage_position(event.pos, window.get_size())
-                scene.set_mouse_position(position)
-                if position is not None:
-                    scene.click(position)
+                scene.pointer_up(_stage_position(event.pos, window.get_size()))
+            elif event.type == pygame.WINDOWFOCUSLOST:
+                scene.cancel_pointer()
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     if is_fullscreen:

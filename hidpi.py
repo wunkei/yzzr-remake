@@ -20,6 +20,13 @@ LOGICAL_STAGE_SIZE: tuple[int, int] = (940, 580)
 
 _DPI_INITIALIZED = False
 _DETECTED_DPI_SCALE = 1.0
+_RENDER_QUALITY = 'high'
+
+
+def set_render_quality(quality: str) -> None:
+    """Map source StageQuality.LOW to inexpensive, unfiltered bitmap scaling."""
+    global _RENDER_QUALITY
+    _RENDER_QUALITY = 'low' if quality == 'low' else 'high'
 
 
 def enable_windows_dpi_awareness() -> float:
@@ -158,6 +165,8 @@ def scale_surface_cached(
     flip_x: bool = False,
 ) -> pygame.Surface:
     """Return a cached Lanczos-sharpened copy of `surf` at `size` (O(1) after first call)."""
+    if _RENDER_QUALITY == 'low':
+        return scale_surface_nearest_cached(surf, size, flip_x=flip_x)
     tw, th = max(1, int(size[0])), max(1, int(size[1]))
     if surf.get_size() == (tw, th) and not flip_x:
         return surf

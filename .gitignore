@@ -39,6 +39,7 @@ python_assets/weapon_previews/
 
 # Local saves and root debug screenshots
 /myData_save.json
+/python_save_slots.json
 .debug_hitbox/
 /1_view.png
 /7385_view.png

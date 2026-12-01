@@ -7,6 +7,7 @@ NPC services, skill upgrades, and stage selection.
 from __future__ import annotations
 
 import math
+import json
 import os
 from pathlib import Path
 from typing import Any, Callable
@@ -19,6 +20,7 @@ from monster_system import Platform
 from sel_map import OriginalSelMap
 from town_ui import OriginalTownInterface
 from ui_hitbox import ContentHitbox
+from stage_progression import StageProgression
 
 WIDTH, HEIGHT = 940, 580
 GROUND_Y = 510
@@ -109,6 +111,18 @@ class NPC:
                 self.image = None
         if self.image is None:
             self.rect = pygame.Rect(round(self.x - 40), round(self.ground_y - 96), 80, 96)
+        self.states = {}
+        self.state_offset = (0, 0)
+        manifest_path = _LOBBY_ASSET_DIR / "npc_buttons.json"
+        if manifest_path.is_file():
+            data = json.loads(manifest_path.read_text("utf-8"))["npcs"].get(Path(image_name).stem)
+            if data:
+                for state, filename in data["states"].items():
+                    self.states[state] = pygame.image.load(str(_LOBBY_ASSET_DIR / filename)).convert_alpha()
+                self.state_offset = tuple(-value for value in data["up_bounds"][:2])
+        hit = self.states.get("hit", self.image)
+        self.hitbox = (ContentHitbox.from_surface(hit, self.state_offset if self.states else (0, 0),
+                                                min_alpha=1, tag=f"npc_{self.id}") if hit else None)
 
 
 class LobbyScene:
@@ -124,7 +138,7 @@ class LobbyScene:
         self.gold: int = 500
         self.potions: dict[str, int] = {"hp": 3, "mp": 2}
         self.skills: dict[str, int] = {"whirlwind": 1, "thrust": 1}
-        self.double_jump_unlocked: bool = False
+        self.double_jump_unlocked: bool = True
         self.chief_gift_claimed: bool = False
         self.storage_items: list[str] = ["精良强化石 x2", "低级属性石 x1", "回城卷轴 x3"]
 
@@ -135,6 +149,7 @@ class LobbyScene:
         self.difficulties: list[str] = ["普通", "困难", "英雄", "炼狱"]
         # Track the current page while open; goGameXX opens page 1 each time.
         self.map_page: int = 1
+        self.progression = StageProgression()
         self.sel_map = OriginalSelMap(self)
         self.town_interface = OriginalTownInterface()
 
@@ -290,6 +305,7 @@ class LobbyScene:
 
     def open_modal(self, name: str) -> None:
         self.active_modal = name
+        self.hitboxes.clear()
         player = getattr(self.game, "player", None)
         if player:
             player.clear_input()
@@ -418,6 +434,8 @@ class LobbyScene:
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mpos = event.pos
+            if bool(getattr(getattr(self.game, "bag_modal", None), "is_open", False)):
+                return None
 
             # If modal is open, handle modal hitboxes
             if self.active_modal is not None:
@@ -516,18 +534,6 @@ class LobbyScene:
                     self.show_toast(f"升级成功！突刺提升至 Lv.{self.skills['thrust']}")
                 else:
                     self.show_toast("金币不足！升级需 100 金币")
-            elif self.hitboxes.get("learn_double_jump") and self.hitboxes["learn_double_jump"].collidepoint(pos):
-                if not self.double_jump_unlocked:
-                    if self.gold >= 200:
-                        self.gold -= 200
-                        self.double_jump_unlocked = True
-                        if self.game and hasattr(self.game, "player") and self.game.player:
-                            self.apply_player_skills(self.game.player)
-                        self.show_toast("恭喜掌握通用技能【二段跳】！空中按跳跃即可触发！")
-                    else:
-                        self.show_toast("金币不足！学习二段跳需 200 金币")
-                else:
-                    self.show_toast("已掌握【二段跳】技能！")
 
         elif self.active_modal == "chief":
             if self.hitboxes.get("claim_chief_gift") and self.hitboxes["claim_chief_gift"].collidepoint(pos):
@@ -615,8 +621,7 @@ class LobbyScene:
         if draw_player_fn is not None:
             draw_player_fn(self.camera_x)
 
-        # 6. Speech Bubbles / Floating Prompts
-        self._draw_proximity_prompts(surface, s)
+        # Original NPC over states include their own dialogue/hover artwork.
 
         # 7. Persistent HUD (Top bar and Bottom-Right Map Selection Button)
         self._draw_hud(surface, s)
@@ -625,15 +630,10 @@ class LobbyScene:
         if self.active_modal is not None:
             self._draw_modal(surface, s)
 
-        # 9. Toast notification (only when no modal is active)
-        if self.active_modal is None and self.toast_timer > 0 and self.toast_message:
+        # 9. Explicit action feedback also remains visible over service panels.
+        if self.toast_timer > 0 and self.toast_message:
             toast_surf = self._f(16, s).render(self.toast_message, True, (255, 230, 150))
-            tw, th = toast_surf.get_size()
-            pad_x, pad_y = round(16 * s), round(6 * s)
-            t_box = pygame.Rect(surface.get_width() // 2 - tw // 2 - pad_x, round(75 * s), tw + pad_x * 2, th + pad_y * 2)
-            pygame.draw.rect(surface, (20, 16, 14, 230), t_box, border_radius=round(8 * s))
-            pygame.draw.rect(surface, (200, 150, 60), t_box, max(2, round(2 * s)), border_radius=round(8 * s))
-            surface.blit(toast_surf, (t_box.x + pad_x, t_box.y + pad_y))
+            surface.blit(toast_surf, toast_surf.get_rect(center=(round(480*s),round(400*s))))
 
     def _draw_door(self, surface: pygame.Surface, s: float = 1.0) -> None:
         """Draw the four animated W entrances present in the original Map0.
@@ -643,6 +643,7 @@ class LobbyScene:
         hitbox; the other doors are visual town shortcuts and are handled by
         their respective unlock systems in the original SWF.
         """
+        blocked = self.active_modal is not None or bool(getattr(getattr(self.game, "bag_modal", None), "is_open", False))
         for portal_id, world_x, y_offset in LOBBY_PORTALS:
             door_x = world_x - self.camera_x
             if self.door_frames:
@@ -662,7 +663,7 @@ class LobbyScene:
                     )
                     surface.blit(glow_surf, (phys_rect.x - pad_g, phys_rect.y - pad_g))
                     surface.blit(scale_surface_cached(frame, phys_rect.size), phys_rect)
-                    if portal_id == "stage_gate":
+                    if portal_id == "stage_gate" and not blocked:
                         self.hitboxes["door_hitbox"] = ContentHitbox(
                             screen_rect, border_radius=12, tag="door_hitbox"
                         )
@@ -671,10 +672,11 @@ class LobbyScene:
                 phys_d = scale_rect(d_rect, s)
                 pygame.draw.rect(surface, (70, 45, 100), phys_d, border_radius=round(8 * s))
                 pygame.draw.rect(surface, (200, 160, 255), phys_d, max(2, round(3 * s)), border_radius=round(8 * s))
-                if portal_id == "stage_gate":
+                if portal_id == "stage_gate" and not blocked:
                     self.hitboxes["door_hitbox"] = ContentHitbox(d_rect, border_radius=8, tag="door_hitbox")
 
     def _draw_npcs(self, surface: pygame.Surface, s: float = 1.0) -> None:
+        blocked = self.active_modal is not None or bool(getattr(getattr(self.game, "bag_modal", None), "is_open", False))
         for npc in self.npcs:
             screen_x = npc.rect.x - self.camera_x
             screen_rect = pygame.Rect(round(screen_x), npc.rect.y, npc.rect.width, npc.rect.height)
@@ -684,47 +686,30 @@ class LobbyScene:
                 sh_surf = pygame.Surface((sh_w, sh_h), pygame.SRCALPHA)
                 pygame.draw.ellipse(sh_surf, (8, 10, 18, 72), (0, 0, sh_w, sh_h))
                 surface.blit(sh_surf, (phys_rect.centerx - sh_w // 2, round((npc.ground_y - 6) * s)))
-                if npc.image:
-                    surface.blit(scale_surface_cached(npc.image, phys_rect.size), phys_rect)
-                    self.hitboxes[f"npc_{npc.id}"] = ContentHitbox.from_surface(npc.image, screen_rect.topleft, min_alpha=15, tag=f"npc_{npc.id}")
-                else:
-                    pygame.draw.rect(surface, (80, 60, 50), phys_rect, border_radius=round(6 * s))
-                    _crisp_text(surface, npc.name[:2], self._f(14, s), phys_rect.center, (240, 220, 180), centered=True)
-                    self.hitboxes[f"npc_{npc.id}"] = ContentHitbox(screen_rect, border_radius=6, tag=f"npc_{npc.id}")
-                # Original Map0 keeps a compact name/title label over each
-                # interactive service.  The labels are part of the map art;
-                # draw them in Python when the clean background is used.
+                # Keep the original over-state speech bubble above the service
+                # labels, just as the button art overlays the map's text.
                 label_y = max(4, round((npc.rect.top - 27) * s))
                 center_x = round(screen_rect.centerx * s)
                 _crisp_text(surface, npc.name, self._f(13, s), (center_x, label_y), (250, 250, 245), centered=True)
                 _crisp_text(surface, f"[{npc.title}]", self._f(11, s), (center_x, label_y + round(14 * s)), (255, 220, 0), centered=True)
-
-    def _draw_proximity_prompts(self, surface: pygame.Surface, s: float = 1.0) -> None:
-        if not self.game or not hasattr(self.game, "player") or not self.game.player:
-            return
-        px = self.game.player.rect.centerx
-
-        # Stage-door prompt (the rightmost W entrance)
-        if abs(px - LOBBY_STAGE_PORTAL_X) < 130:
-            prompt_x = LOBBY_STAGE_PORTAL_X - self.camera_x
-            prompt_y = GROUND_Y - 180
-            p_box = scale_rect((round(prompt_x - 90), prompt_y, 180, 28), s)
-            pygame.draw.rect(surface, (25, 20, 30, 230), p_box, border_radius=round(6 * s))
-            pygame.draw.rect(surface, (255, 210, 100), p_box, max(2, round(2 * s)), border_radius=round(6 * s))
-            _crisp_text(surface, "▼ 传送门 [W 出征]", self._f(13, s), p_box.center, (255, 235, 180), centered=True)
-
-        # NPC prompt
-        npc, dist = self.get_nearest_npc(px)
-        if npc and dist < 85:
-            screen_x = npc.rect.centerx - self.camera_x
-            bubble_y = npc.rect.top - 66
-            text = f"{npc.name} [点击或按 Enter 交互]"
-            f13 = self._f(13, s)
-            tw, _th = f13.size(text)
-            b_box = pygame.Rect(round(screen_x * s - tw / 2 - 10 * s), round(bubble_y * s), tw + round(20 * s), round(26 * s))
-            pygame.draw.rect(surface, (35, 24, 20, 230), b_box, border_radius=round(6 * s))
-            pygame.draw.rect(surface, (240, 180, 80), b_box, max(2, round(2 * s)), border_radius=round(6 * s))
-            _crisp_text(surface, text, f13, b_box.center, (255, 240, 200), centered=True)
+                if npc.image:
+                    relative = npc.hitbox
+                    hitbox = ContentHitbox(pygame.Rect(relative).move(screen_rect.topleft),
+                                          mask=relative.mask, tag=f"npc_{npc.id}")
+                    hovered = not blocked and hitbox.collidepoint(self.mouse_pos)
+                    pressed = getattr(self.game, "_pointer_press", None) == ("LOBBY", ("town", None, None), f"npc_{npc.id}")
+                    state = "down" if hovered and pressed else "hover" if hovered else "up"
+                    art = npc.states.get(state, npc.image)
+                    position = (screen_rect.x + npc.state_offset[0], screen_rect.y + npc.state_offset[1]) if npc.states else screen_rect.topleft
+                    rect = scale_rect((*position, *art.get_size()), s)
+                    surface.blit(scale_surface_cached(art, rect.size), rect)
+                    if not blocked:
+                        self.hitboxes[f"npc_{npc.id}"] = hitbox
+                else:
+                    pygame.draw.rect(surface, (80, 60, 50), phys_rect, border_radius=round(6 * s))
+                    _crisp_text(surface, npc.name[:2], self._f(14, s), phys_rect.center, (240, 220, 180), centered=True)
+                    if not blocked:
+                        self.hitboxes[f"npc_{npc.id}"] = ContentHitbox(screen_rect, border_radius=6, tag=f"npc_{npc.id}")
 
     def _draw_hud(self, surface: pygame.Surface, s: float = 1.0) -> None:
         # SelMap.Open closes Play_Interface until the world map is dismissed.
@@ -862,7 +847,7 @@ class LobbyScene:
         skills_list = [
             ("upgrade_whirlwind", f"主动技能 · 旋风斩 (Lv.{self.skills['whirlwind']})", "周身回旋剑气攻击，伤害与范围随等级提升", "100 金币", self.gold >= 100),
             ("upgrade_thrust", f"主动技能 · 疾风突刺 (Lv.{self.skills['thrust']})", "破甲突刺强击，有效击穿霸体怪物防御", "100 金币", self.gold >= 100),
-            ("learn_double_jump", "通用技能 · 二段跳 (空中跳跃)", "已掌握" if self.double_jump_unlocked else "在空中再次按跳跃触发二段跳", "已掌握" if self.double_jump_unlocked else "200 金币", not self.double_jump_unlocked and self.gold >= 200),
+            ("learn_double_jump", "通用技能 · 二段跳 (空中跳跃)", "已掌握", "已掌握", False),
         ]
         for idx, (btn_name, name, desc, cost, active) in enumerate(skills_list):
             row_y = frame.y + 120 + idx * 80
@@ -879,7 +864,8 @@ class LobbyScene:
             pygame.draw.rect(surface, (255, 205, 95) if active else (110, 80, 55), btn, 2 if (active and b_hov) else 1, border_radius=6)
             label = "已掌握" if (btn_name == "learn_double_jump" and self.double_jump_unlocked) else f"升级 ({cost})"
             _crisp_text(surface, label, self.fonts[12], btn.center, (255, 235, 180) if active else (160, 140, 120), centered=True)
-            self.hitboxes[btn_name] = ContentHitbox(btn, border_radius=6, tag=btn_name)
+            if active:
+                self.hitboxes[btn_name] = ContentHitbox(btn, border_radius=6, tag=btn_name)
 
     def _draw_storage_modal(self, surface: pygame.Surface) -> None:
         frame = pygame.Rect(180, 70, 600, 380)

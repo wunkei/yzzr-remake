@@ -157,6 +157,7 @@ class OriginalMovementTests(unittest.TestCase):
 
     def test_second_jump_requires_skill_and_replaces_first_jump(self):
         player = Player()
+        player.max_jumps = 1
         player.jump(Keys())
         player.update(3 / MOVEMENT_FPS, Keys())
         self.assertFalse(player.jump(Keys()))

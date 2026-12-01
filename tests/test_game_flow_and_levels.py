@@ -124,7 +124,7 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         game.handle_key(pygame.K_w)
         self.assertEqual(game.game_state, "LEVEL_CLEAR")
         self.assertFalse(game.door_active)
-        self.assertIn("突破第1关", game.start_screen.save_entries[0])
+        self.assertEqual(game.lobby.progression.stars, {1:2, 2:1, 7:0})
         self.assertGreater(game.stage_kill_points, 0)
 
         # Advance to Level 2
@@ -216,9 +216,13 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         game.player.rect.centerx = round(d3_x)
         game.player.x = float(game.player.rect.x)
         game.handle_key(pygame.K_w)
-        self.assertEqual(game.game_state, "VICTORY")
-        self.assertTrue(game.victory)
-        self.assertIn("已全通关", game.start_screen.save_entries[0])
+        self.assertEqual(game.game_state, "LEVEL_CLEAR")
+        self.assertFalse(game.victory)
+        self.assertTrue(game.lobby.progression.is_unlocked(7))
+        game.handle_key(pygame.K_RETURN)
+        self.assertEqual(game.current_level, 7)
+        game._complete_stage_winshow()
+        self.assertEqual(game.game_state, 'VICTORY')
 
     def test_05_pause_and_resume_and_menu_navigation(self):
         game = self.game
@@ -229,15 +233,18 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         game.handle_key(pygame.K_ESCAPE)
         self.assertEqual(game.game_state, "PAUSED")
 
-        # Press Esc / 1 to resume
-        game.handle_key(pygame.K_1)
+        # Source pause resumes with Escape or a click anywhere.
+        game.handle_key(pygame.K_ESCAPE)
         self.assertEqual(game.game_state, "PLAYING")
 
-        # Pause again and return to main menu with '3'
+        # Removed custom numbered navigation must not leave pause.
         game.handle_key(pygame.K_ESCAPE)
         self.assertEqual(game.game_state, "PAUSED")
         game.handle_key(pygame.K_3)
-        self.assertEqual(game.game_state, "START_SCREEN")
+        self.assertEqual(game.game_state, "PAUSED")
+        game._handle_pointer_down((20, 20))
+        game._handle_pointer_up((20, 20))
+        self.assertEqual(game.game_state, 'PLAYING')
 
     def test_06_player_death_triggers_game_over_and_retry(self):
         game = self.game
@@ -345,8 +352,8 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         self.assertEqual(game.current_level, 1)
         self.assertEqual(game.wave, 1)
         self.assertEqual(game.game_state, "PLAYING")
-        self.assertIn("完成试炼", game.start_screen.save_entries[3])
-        self.assertIn("巨剑/拳套", game.start_screen.save_entries[3])
+        self.assertEqual(game.onboarding_weapons, (0, 2))
+        self.assertEqual(game.start_screen.save_entries[3], '空存档')
 
     def test_11_tutorial_can_be_skipped_with_key(self):
         game = self.game
@@ -359,8 +366,8 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         self.assertEqual(game.current_level, 1)
         self.assertEqual(game.wave, 1)
         self.assertEqual(game.game_state, "PLAYING")
-        self.assertIn("完成试炼", game.start_screen.save_entries[4])
-        self.assertIn("法杖/拳套", game.start_screen.save_entries[4])
+        self.assertEqual(game.onboarding_weapons, (1, 2))
+        self.assertEqual(game.start_screen.save_entries[4], '空存档')
 
     def test_12_weapon_selection_single_click_and_weapon_switching(self):
         game = self.game
@@ -389,7 +396,7 @@ class GameFlowAndLevelsTests(unittest.TestCase):
 
         # Pressing L toggles weapon variants (e.g. gold9 <-> gold11) and shows banner
         game.handle_key(pygame.K_l)
-        self.assertIn("切换武器", game.wave_banner_text)
+        self.assertNotIn("切换武器", game.wave_banner_text)
 
     def test_13_stage_backgrounds_aspect_ratio_and_world_width(self):
         from levels import ALL_STAGES
@@ -423,7 +430,7 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         game.current_level = 2
         self.assertEqual(game.get_world_width(), WORLD_WIDTH)
 
-    def test_14_platform_mechanics_jump_through_and_drop_through(self):
+    def test_14_source_jump_returns_to_one_way_platform(self):
         import collections
         from main import GROUND_Y, WORLD_WIDTH
         game = self.game
@@ -452,17 +459,18 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         self.assertEqual(p.rect.bottom, target_plat.rect.top)
         self.assertEqual(p.current_platform, target_plat)
 
-        # Drop-through: Hold [S] and jump
+        # Original Down+Jump remains a jump; it does not drop through.
         down_keys = collections.defaultdict(bool)
         down_keys[pygame.K_s] = True
         p.jump(down_keys)
-        self.assertGreater(p.drop_through_timer, 0.0)
+        self.assertEqual(p.drop_through_timer, 0.0)
         self.assertFalse(p.on_ground)
 
-        for _ in range(35):
+        p.update(0.05, keys, world_width=WORLD_WIDTH, platforms=platforms)
+        self.assertLess(p.rect.bottom, target_plat.rect.top)
+        for _ in range(50):
             p.update(0.016, keys, world_width=WORLD_WIDTH, platforms=platforms)
-        self.assertGreater(p.rect.bottom, target_plat.rect.top)
-        self.assertEqual(p.rect.bottom, GROUND_Y)
+        self.assertEqual(p.rect.bottom, target_plat.rect.top)
 
     def test_15_level_888_step_terrain_and_step_blocking(self):
         import collections
@@ -699,13 +707,14 @@ class GameFlowAndLevelsTests(unittest.TestCase):
             for k, r in game.lobby.hitboxes.items():
                 if k in npc_by_key:
                     # A visible NPC can straddle the stage edge with its center
-                    # outside it. Its alpha hitbox still uses logical pixels.
+                    # outside it. Its original HitTest still uses logical pixels.
                     npc = npc_by_key[k]
                     self.assertIsNotNone(npc.image)
-                    bounds = npc.image.get_bounding_rect(min_alpha=15)
+                    bounds = pygame.Rect(npc.hitbox)
                     expected = bounds.move(round(npc.rect.x - game.lobby.camera_x), npc.rect.y)
                     self.assertEqual(r, expected, k)
                     self.assertIsNotNone(r.mask, k)
+                    self.assertIs(r.mask, npc.hitbox.mask, k)
                     self.assertEqual(r.mask.get_size(), bounds.size, k)
                     self.assertTrue(stage_rect.colliderect(r), f"{k}: {r}")
                 else:

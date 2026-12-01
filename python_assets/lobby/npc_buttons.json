@@ -1,0 +1,101 @@
+{
+  "source": "Map0_v1910/buttons",
+  "npcs": {
+    "npc_skill": {
+      "source_button": "DefineButton2_549_src.npc.技能",
+      "states": {
+        "up": "npc_skill_up.png",
+        "hover": "npc_skill_hover.png",
+        "down": "npc_skill_down.png",
+        "hit": "npc_skill_hit.png"
+      },
+      "up_bounds": [
+        24,
+        92,
+        125,
+        194
+      ],
+      "mirror_x": false
+    },
+    "npc_board": {
+      "source_button": "DefineButton2_536_src.npc.悬赏",
+      "states": {
+        "up": "npc_board_up.png",
+        "hover": "npc_board_hover.png",
+        "down": "npc_board_down.png",
+        "hit": "npc_board_hit.png"
+      },
+      "up_bounds": [
+        10,
+        10,
+        229,
+        245
+      ],
+      "mirror_x": false
+    },
+    "npc_potion": {
+      "source_button": "DefineButton2_532_src.npc.药品",
+      "states": {
+        "up": "npc_potion_up.png",
+        "hover": "npc_potion_hover.png",
+        "down": "npc_potion_down.png",
+        "hit": "npc_potion_hit.png"
+      },
+      "up_bounds": [
+        19,
+        92,
+        123,
+        192
+      ],
+      "mirror_x": false
+    },
+    "npc_explorer": {
+      "source_button": "DefineButton2_543_src.npc.探险家",
+      "states": {
+        "up": "npc_explorer_up.png",
+        "hover": "npc_explorer_hover.png",
+        "down": "npc_explorer_down.png",
+        "hit": "npc_explorer_hit.png"
+      },
+      "up_bounds": [
+        35,
+        66,
+        115,
+        165
+      ],
+      "mirror_x": true
+    },
+    "npc_chief": {
+      "source_button": "DefineButton2_525_src.npc.村长",
+      "states": {
+        "up": "npc_chief_up.png",
+        "hover": "npc_chief_hover.png",
+        "down": "npc_chief_down.png",
+        "hit": "npc_chief_hit.png"
+      },
+      "up_bounds": [
+        33,
+        62,
+        129,
+        174
+      ],
+      "mirror_x": false
+    },
+    "npc_equip": {
+      "source_button": "DefineButton2_518_src.npc.装备",
+      "states": {
+        "up": "npc_equip_up.png",
+        "hover": "npc_equip_hover.png",
+        "down": "npc_equip_down.png",
+        "hit": "npc_equip_hit.png"
+      },
+      "up_bounds": [
+        64,
+        99,
+        142,
+        199
+      ],
+      "mirror_x": false
+    }
+  }
+}

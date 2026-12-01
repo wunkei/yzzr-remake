@@ -9,6 +9,7 @@ import pygame
 
 from hidpi import get_scaled_cjk_font, upscale_surface_crisp
 from ui_hitbox import ContentHitbox
+from stage_progression import StageProgression
 
 ROOT = Path(__file__).resolve().parent
 SEL_MAP_DIR = ROOT / "python_assets" / "sel_map"
@@ -225,15 +226,16 @@ class OriginalSelMap:
         self.sub_panel: str | None = None  # None | "nandu" | "lianyu" | "xingling" | "yushen" | "anhei_gate"
         self.selected_stage: int = 1
         self.hovered_star: int = 1
-        # Unlocked max star difficulty per stage (1..3); defaults to 3 so all stages/stars can be inspected & played
-        self.stage_stars: dict[int, int] = {}
+        if not hasattr(lobby, "progression"):
+            lobby.progression = StageProgression()
+        self.stage_stars = lobby.progression.stars
         self.cleared_achievements: dict[int, set[int]] = {}
 
     def get_unlocked_stars(self, stage: int) -> int:
-        return max(1, min(3, int(self.stage_stars.get(stage, 3))))
+        return self.lobby.progression.max_stars(stage)
 
     def is_stage_unlocked(self, stage: int) -> bool:
-        return int(self.stage_stars.get(stage, 3)) > 0 or stage in (1, 51)
+        return self.lobby.progression.is_unlocked(stage)
 
     def _viewport(self, surface_size: tuple[int, int]) -> tuple[float, int, int, int, int]:
         sw, sh = surface_size
@@ -267,6 +269,13 @@ class OriginalSelMap:
         self.sub_panel = None
 
     def open_stage_nandu(self, stage: int) -> None:
+        if not self.is_stage_unlocked(stage):
+            return
+        if self.challenge_mode:
+            # Table 5 is the source challenge mode, with server-provided
+            # per-stage fees and daily attempts, not a free fourth star.
+            self.lobby.show_toast("挑战模式暂未开放")
+            return
         self.selected_stage = stage
         self.lobby.selected_stage = stage
         # Sync initial hovered star with lobby.selected_difficulty when unlocked
@@ -299,6 +308,9 @@ class OriginalSelMap:
             if key == pygame.K_2 and self.is_stage_unlocked(2):
                 self.open_stage_nandu(2)
                 return "handled"
+            if key == pygame.K_7 and self.is_stage_unlocked(7):
+                self.open_stage_nandu(7)
+                return "handled"
         elif self.sub_panel == "nandu":
             for idx, k_code in enumerate((pygame.K_1, pygame.K_2, pygame.K_3), start=1):
                 if key == k_code and idx <= self.get_unlocked_stars(self.selected_stage):
@@ -306,6 +318,8 @@ class OriginalSelMap:
                     self.lobby.selected_difficulty = STAR_TO_DIFFICULTY[idx]
                     return "handled"
             if key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_j):
+                if not self.is_stage_unlocked(self.selected_stage):
+                    return "handled"
                 max_stars = self.get_unlocked_stars(self.selected_stage)
                 star = max(1, min(max_stars, int(self.hovered_star or 1)))
                 diff = STAR_TO_DIFFICULTY.get(star, "普通")
@@ -351,6 +365,8 @@ class OriginalSelMap:
             for key, hb in list(hitboxes.items()):
                 if key.startswith("special_stage_") and hb.collidepoint(pos):
                     st_id = int(key.split("_")[-1])
+                    if not self.is_stage_unlocked(st_id):
+                        return None
                     self.lobby.selected_stage = st_id
                     self.lobby.selected_difficulty = "炼狱"
                     self.sub_panel = None
@@ -385,26 +401,16 @@ class OriginalSelMap:
             self.lobby.map_page = 3
             return None
 
-        for p_idx in (1, 2, 3, 4):
-            tab_hb = hitboxes.get(f"sel_map_page_{p_idx}")
-            if tab_hb and tab_hb.collidepoint(pos):
-                if p_idx == 4 and self.page != 4:
-                    self.sub_panel = "anhei_gate"
-                else:
-                    self.page = p_idx
-                    self.lobby.map_page = p_idx
-                return None
-
         if hitboxes.get("sel_map_challenge") and hitboxes["sel_map_challenge"].collidepoint(pos):
             self.challenge_mode = not self.challenge_mode
-            mode_txt = "已开启【挑战模式】！" if self.challenge_mode else "已切换回【常规冒险模式】"
-            self.lobby.show_toast(mode_txt, 1.8)
             return None
 
         # 3. Stage nodes on current page (reverse depth order so front landmarks win on overlap)
         page_nodes = ASSETS.manifest.get("pages", {}).get(str(self.page), [])
         for nd in reversed(page_nodes):
             st_num = int(nd["stage"])
+            if not self.is_stage_unlocked(st_num):
+                continue
             hb = hitboxes.get(f"stage_node_{st_num}")
             if hb and hb.collidepoint(pos):
                 if st_num == 17:
@@ -515,27 +521,6 @@ class OriginalSelMap:
                 pointer_on_btn = True
             rendered_btns.append((hb_name, asset_name, b_rect, b_hb, is_hov))
 
-        # Continent quick-navigation bar (compact top-center pills in open sky, clear of all nodes & buttons)
-        continent_tabs = (
-            (1, "勇者大陆"),
-            (2, "暗黑大陆"),
-            (3, "失落大陆"),
-            (4, "时空之门"),
-        )
-        tab_w, tab_h, tab_gap = round(78 * scale), round(24 * scale), round(6 * scale)
-        total_tabs_w = len(continent_tabs) * tab_w + (len(continent_tabs) - 1) * tab_gap
-        tabs_start_x = map_frame_rect.centerx - total_tabs_w // 2 + round(28 * scale)
-        tabs_y = map_frame_rect.top + round(8 * scale)
-        f_tab = fonts.get(12) or fonts[min(fonts)]
-
-        tab_renders: list[tuple[int, str, pygame.Rect, bool]] = []
-        for idx_t, (p_id, p_label) in enumerate(continent_tabs):
-            t_rect = pygame.Rect(tabs_start_x + idx_t * (tab_w + tab_gap), tabs_y, tab_w, tab_h)
-            t_hov = t_rect.collidepoint(mouse_pos)
-            if t_hov:
-                pointer_on_btn = True
-            tab_renders.append((p_id, p_label, t_rect, t_hov))
-
         if not pointer_on_btn:
             for nd, hb in reversed(node_hitboxes):
                 if hb.collidepoint(mouse_pos):
@@ -582,23 +567,6 @@ class OriginalSelMap:
             if hb_name == "sel_map_back":
                 # Alias modal_close so ESC/close hitboxes work uniformly
                 hitboxes["modal_close"] = ContentHitbox(b_rect, mask=b_hb.mask, tag="modal_close")
-
-        # Draw continent navigation pills
-        for p_id, p_label, t_rect, t_hov in tab_renders:
-            is_cur = page == p_id
-            pill_surf = pygame.Surface(t_rect.size, pygame.SRCALPHA)
-            if is_cur:
-                pill_surf.fill((88, 52, 22, 228))
-            elif t_hov:
-                pill_surf.fill((58, 38, 26, 215))
-            else:
-                pill_surf.fill((22, 20, 26, 182))
-            surface.blit(pill_surf, t_rect.topleft)
-            bd_col = (255, 215, 95) if is_cur else ((215, 168, 85) if t_hov else (120, 92, 58))
-            pygame.draw.rect(surface, bd_col, t_rect, 2 if is_cur else 1, border_radius=5)
-            txt_col = (255, 238, 168) if is_cur else ((245, 225, 180) if t_hov else (198, 188, 174))
-            _crisp_text(surface, p_label, f_tab, t_rect.center, txt_col, centered=True)
-            hitboxes[f"sel_map_page_{p_id}"] = ContentHitbox(t_rect, border_radius=5, tag=f"sel_map_page_{p_id}")
 
         # Draw rich-text tooltip for hovered stage node (if it has 3-star spirit / goddess shard info)
         if hovered_node is not None and hovered_node.get("tooltip_lines"):
