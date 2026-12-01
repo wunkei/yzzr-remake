@@ -213,6 +213,41 @@ class OriginalTownInterfaceTests(unittest.TestCase):
         self.assertGreater(game.player.hp, 1)
         self.assertEqual(game.game_state, "LOBBY")
 
+    def test_all_service_modals_render_and_close_at_every_display_scale(self):
+        game = self.game
+        lobby = game.lobby
+        self.addCleanup(game._init_display, 1.0, explicit=True)
+        for scale in (1.0, 1.5, 2.0):
+            game._init_display(scale, explicit=True)
+            for modal in ("skill", "board", "potion", "storage", "chief", "equip", "explorer", "sel_map"):
+                with self.subTest(modal=modal, scale=scale):
+                    if modal == "sel_map":
+                        lobby.open_map()
+                    else:
+                        lobby.open_modal(modal)
+                    game.draw()
+                    close = lobby.hitboxes["modal_close"]
+                    self.assertTrue(close.collidepoint(close.center))
+                    game._handle_pointer_down(close.center)
+                    game._handle_pointer_up(close.center)
+                    self.assertIsNone(lobby.active_modal)
+                    game.draw()
+
+    def test_equipment_npc_click_renders_service_modal(self):
+        game = self.game
+        lobby = game.lobby
+        npc = next(npc for npc in lobby.npcs if npc.id == "equip")
+        lobby.camera_x = min(lobby.world_width - 940, npc.rect.centerx - 470)
+        game.draw()
+        hit = lobby.hitboxes["npc_equip"]
+        point = next((x, y) for y in range(hit.top, hit.bottom)
+                     for x in range(hit.left, hit.right) if hit.collidepoint((x, y)))
+        game._handle_pointer_down(point)
+        game._handle_pointer_up(point)
+        self.assertEqual(lobby.active_modal, "equip")
+        game.draw()
+        self.assertIn("modal_close", lobby.hitboxes)
+
 
 if __name__ == "__main__":
     unittest.main()

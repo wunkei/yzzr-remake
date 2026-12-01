@@ -237,7 +237,7 @@ class LobbyScene:
 
     def _init_fonts(self) -> None:
         font_names = ["SimHei", "Microsoft YaHei", "WenQuanYi Micro Hei", "PingFang SC", None]
-        for size in (11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28):
+        for size in (11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28):
             font = None
             for fname in font_names:
                 try:
