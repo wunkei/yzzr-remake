@@ -14,7 +14,6 @@ from hidpi import (
     scale_point,
     scale_rect,
     scale_surface_cached,
-    scale_surface_nearest_cached,
 )
 from levels import ALL_STAGES, STAGE_SUBMAP_DOORS, STAGE_SUBMAPS, STAGES, TUTORIAL_STAGE
 from lobby import LobbyScene
@@ -43,6 +42,13 @@ GROUND_Y = 523
 LOBBY_GROUND_Y = 510
 GRAVITY = 1850
 DOUBLE_TAP_WINDOW = 0.30
+# Player.as moves once per original 27 fps logic frame, independently of the
+# desktop render rate and the currently migrated character animation rate.
+MOVEMENT_FPS = 27
+PLAYER_WALK_PIXELS = 6
+PLAYER_RUN_MULTIPLIER = 1.5
+PLAYER_JUMP_POWER = 145
+PLAYER_JUMP_TICKS = 8
 # The tutorial character/enemy SWFs define these Hit shapes in twips.
 PLAYER_HITBOX_SIZE = (42, 89)
 ENEMY_HITBOX_SIZE = (60, 100)
@@ -571,7 +577,7 @@ def group_active_hit_frames(relative_frames, hit_count):
 class OriginalCharacterVisual:
     """Play the original base-character SWF frames using their registered pivot."""
 
-    FPS = ANIMATION_FPS  # The original game advances its MovieClips at 30 frames per second.
+    FPS = ANIMATION_FPS  # Current animation playback rate; source movement uses MOVEMENT_FPS.
     FRAME_COUNT = 413
     FIXED_SPRITE_DIR = ROOT / "python_assets" / "player0_fixed_frames"
     HEADLESS_SPRITE_DIR = ROOT / "python_assets" / "player0_headless_frames"
@@ -668,11 +674,9 @@ class OriginalCharacterVisual:
         self._weapon_timeline = None
         self._active_combo_frames = None
         self._cache_manifest = None
-        # The 1x composite cache is ideal for the native stage size, but a
-        # Flash MovieClip is rasterized after its child layers are composed at
-        # the destination size.  Keep the original layers available lazily so
-        # HiDPI draws can follow that order and avoid enlarging a pre-cropped
-        # composite bitmap.
+        # Source layers support equipment combinations missing from the cache.
+        # Both those PNGs and the composites have native stage resolution;
+        # decoding separate layers during a scaled draw adds no vector detail.
         self._original_layers_loaded = False
         self._hit_group_cache = {}
         if self.WEAPON_HITBOX_MANIFEST.is_file():
@@ -769,13 +773,7 @@ class OriginalCharacterVisual:
             self._original_layers_loaded = True
 
     def _ensure_original_layers(self) -> bool:
-        """Load source MovieClip layers on demand for HiDPI rendering.
-
-        The normal cache stores a tightly cropped 1x composite.  Scaling that
-        image a second time softens hair and weapon edges.  Loading the source
-        body, costume, and weapon layers lazily lets ``draw`` scale each layer
-        at the final render scale, matching the original Flash display list.
-        """
+        """Load native source layers when a composite is unavailable."""
         if self._original_layers_loaded:
             return bool(self.frames and self.actions and self.weapon_frames)
 
@@ -1128,9 +1126,9 @@ class OriginalCharacterVisual:
         if not self.available:
             return False
         s = max(0.5, float(render_scale))
-        # At native scale use the pre-baked cache.  At HiDPI scale use the
-        # original display-list layers and enlarge each source bitmap before
-        # compositing; enlarging the already-cropped cache visibly blurs edges.
+        # Compose at the source 940x580 resolution, then scale once when an
+        # explicitly enlarged window needs it. The separate layers are also
+        # 1x bitmaps; decoding all of them cannot recover vector detail.
         # All existing default composites contain the starter armor. An
         # unequipped character must be composed from its separate source layers.
         cache_matches_equipment = bool(self.costume_index or getattr(self, "armor_visible", True))
@@ -1151,14 +1149,15 @@ class OriginalCharacterVisual:
                 if abs(s - 1.0) < 0.005:
                     screen.blit(surf, (round(world_x + ox), round(world_bottom + oy)))
                 else:
-                    scaled = scale_surface_nearest_cached(
+                    scaled = scale_surface_cached(
                         surf,
                         (max(1, round(surf.get_width() * s)), max(1, round(surf.get_height() * s))),
+                        sharpen=0.0,
                     )
                     screen.blit(scaled, (round((world_x + ox) * s), round((world_bottom + oy) * s)))
             return True
 
-        if self.use_cache and abs(s - 1.0) < 0.005 and _draw_cached_frame():
+        if self.use_cache and _draw_cached_frame():
             return True
 
         if self.use_cache and not self._ensure_original_layers():
@@ -1188,10 +1187,11 @@ class OriginalCharacterVisual:
             if abs(s - 1.0) < 0.005 and not flip_x:
                 screen.blit(src, (round(dx), round(dy)))
             else:
-                sc = scale_surface_nearest_cached(
+                sc = scale_surface_cached(
                     src,
                     (max(1, round(src.get_width() * s)), max(1, round(src.get_height() * s))),
                     flip_x=flip_x,
+                    sharpen=0.0,
                 )
                 screen.blit(sc, (round(dx * s), round(dy * s)))
 
@@ -1313,8 +1313,24 @@ class Player:
         self.combo = 0
         self.visual = visual
         self.last_direction_tap = {}
+        self._held_input_keys = set()
+        self._last_key_press = None
+        self._dash_keys = set()
         self.dash_key = None
         self.is_dashing = False
+        self.walk_power = PLAYER_WALK_PIXELS
+        self.walk_power2 = 1.0
+        self.max_jumps = 1
+        self.jump_count = 0
+        self._jump_steps = []
+        self._jump_step_index = 0
+        self._movement_clock = 0.0
+        self._render_previous_position = (self.x, self.y)
+        self._render_current_position = (self.x, self.y)
+        self.gravity_num = 0
+        self._pending_jump = False
+        self._pending_jump_down = False
+        self._knockback_vertical = False
         self.run_attack_timer = 0.0
         self.drop_through_timer = 0.0
         self.current_platform = None
@@ -1356,7 +1372,13 @@ class Player:
         self.combo = 0
         self.is_dashing = False
         self.dash_key = None
-        self.last_direction_tap.clear()
+        self.clear_input()
+        self.jump_count = 0
+        self._jump_steps.clear()
+        self._jump_step_index = 0
+        self._movement_clock = 0.0
+        self.gravity_num = 0
+        self._knockback_vertical = False
         self.drop_through_timer = 0.0
         self.current_platform = None
         self.run_attack_timer = 0.0
@@ -1372,6 +1394,7 @@ class Player:
             self.rect.bottom = ground_y
         self.x = float(self.rect.x)
         self.y = float(self.rect.y)
+        self._reset_render_position()
         if hasattr(self, "visual") and self.visual:
             self.visual.one_shot = False
             self.visual.desired_action = "站"
@@ -1380,7 +1403,7 @@ class Player:
 
     def is_attack_locked(self):
         return self.hurt_timer > 0 or self.attack_active or self.attack_lock > 0 or bool(
-            self.visual and self.visual.one_shot
+            self.visual and getattr(self.visual, "available", True) and self.visual.one_shot
         )
 
     def activate_status(self, status: str, state: int = 1) -> bool:
@@ -1414,24 +1437,87 @@ class Player:
         self.buffNine[layer - 1] = max(0.0, float(duration))
         return True
 
-    def direction_key_down(self, key, now):
-        if key not in self.LEFT_KEYS + self.RIGHT_KEYS:
-            return
-        previous = self.last_direction_tap.get(key)
-        if previous is not None and now - previous <= DOUBLE_TAP_WINDOW:
-            self.dash_key = key
-            self.is_dashing = True
-        self.last_direction_tap[key] = now
-        if not self.is_attack_locked():
+    def key_down(self, key, now):
+        """BasicKey's adjacent, fresh key presses form a double tap."""
+        if key in self._held_input_keys:
+            return False
+        self._held_input_keys.add(key)
+        # Flash getTimer() and pygame's event clock both count integer
+        # milliseconds. Comparing seconds can turn exactly 300 ms into
+        # 0.299999999 and incorrectly count the boundary as a double tap.
+        now_ms = round(float(now) * 1000)
+        previous = self._last_key_press
+        doubled = (previous is not None and previous[0] == key
+                   and 0 <= now_ms - previous[1] < round(DOUBLE_TAP_WINDOW * 1000))
+        self._last_key_press = None if doubled else (key, now_ms)
+        if key in self.LEFT_KEYS + self.RIGHT_KEYS:
+            self.last_direction_tap[key] = now
+            if doubled:
+                self._dash_keys.add(key)
+                self.dash_key = key
+                self.is_dashing = True
+        if key in self.LEFT_KEYS + self.RIGHT_KEYS and not self.is_attack_locked():
             if key in self.LEFT_KEYS:
                 self.facing = -1
             elif key in self.RIGHT_KEYS:
                 self.facing = 1
+        return True
+
+    def key_up(self, key):
+        self._held_input_keys.discard(key)
+        self._dash_keys.discard(key)
+        if key == self.dash_key:
+            self.dash_key = next(iter(self._dash_keys), None)
+        self.is_dashing = bool(self._dash_keys)
+
+    def direction_key_down(self, key, now):
+        if key in self.LEFT_KEYS + self.RIGHT_KEYS:
+            return self.key_down(key, now)
+        return False
 
     def direction_key_up(self, key):
-        if key == self.dash_key:
-            self.dash_key = None
-            self.is_dashing = False
+        self.key_up(key)
+
+    def clear_input(self):
+        """Release gameplay input when focus or an input-owning panel changes."""
+        self._held_input_keys.clear()
+        self._dash_keys.clear()
+        self._last_key_press = None
+        self.last_direction_tap.clear()
+        self.dash_key = None
+        self.is_dashing = False
+        self._pending_jump = False
+        self._pending_jump_down = False
+        self._reset_render_position()
+
+    def _reset_render_position(self):
+        self._render_previous_position = (self.x, self.y)
+        self._render_current_position = (self.x, self.y)
+
+    def render_position(self):
+        """Interpolate completed logic ticks without moving collision bounds."""
+        position = (self.x, self.y)
+        if position != self._render_current_position:
+            # Stage transitions and town bounds may reposition the player
+            # directly. Such a move must not interpolate across the world.
+            self._reset_render_position()
+            return position
+        alpha = clamp(self._movement_clock * MOVEMENT_FPS, 0.0, 1.0)
+        previous = self._render_previous_position
+        return tuple(previous[axis] + (position[axis] - previous[axis]) * alpha
+                     for axis in (0, 1))
+
+    def _movement_input(self, keys):
+        # Original KeyControl checks left-run, right-run, left-walk, right-walk.
+        # Keep the compatibility dash_key field for callers predating key_down.
+        dash_keys = self._dash_keys | ({self.dash_key} if self.dash_key is not None else set())
+        for direction, group in ((-1, self.LEFT_KEYS), (1, self.RIGHT_KEYS)):
+            if any(key in dash_keys and keys[key] for key in group):
+                return direction, True
+        for direction, group in ((-1, self.LEFT_KEYS), (1, self.RIGHT_KEYS)):
+            if any(keys[key] for key in group):
+                return direction, False
+        return 0, False
 
     def _process_action_frames(self, first_frame, last_frame):
         rows = SWORDSMAN_FRAME_DATA.get(self.active_action, {})
@@ -1511,6 +1597,29 @@ class Player:
             remaining -= step
 
     def update(self, dt, keys, world_width=WORLD_WIDTH, platforms=None):
+        """Advance the original movement clock without tying it to rendering."""
+        if (self.x, self.y) != self._render_current_position:
+            self._reset_render_position()
+        remaining = max(0.0, float(dt))
+        if remaining == 0:
+            self._update_slice(0.0, keys, world_width, platforms, movement_tick=False)
+            return
+        tick_duration = 1.0 / MOVEMENT_FPS
+        while remaining > 1e-10:
+            step = min(remaining, tick_duration - self._movement_clock)
+            self._movement_clock += step
+            movement_tick = self._movement_clock >= tick_duration - 1e-10
+            if movement_tick:
+                self._movement_clock = 0.0
+                self._render_previous_position = (self.x, self.y)
+            self._update_slice(step, keys, world_width, platforms, movement_tick=movement_tick)
+            if movement_tick:
+                self._render_current_position = (self.x, self.y)
+            elif (self.x, self.y) != self._render_current_position:
+                self._reset_render_position()
+            remaining -= step
+
+    def _update_slice(self, dt, keys, world_width, platforms, *, movement_tick):
         # nineBuffTime() in the original decrements one timer every 27 SWF
         # frames and advances from layer 10 down to layer 1.  Python keeps the
         # same ten slots, expressed in seconds, while preserving the active
@@ -1529,27 +1638,28 @@ class Player:
         if platforms is None:
             platforms = [Platform(pygame.Rect(0, GROUND_Y, world_width, 120), is_one_way=False)]
 
-        direction = int(keys[pygame.K_d] or keys[pygame.K_RIGHT]) - int(
-            keys[pygame.K_a] or keys[pygame.K_LEFT]
-        )
-        dash_held = self.dash_key is not None and keys[self.dash_key]
-        self.is_dashing = bool(dash_held and direction)
-        sprinting = self.is_dashing or keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
-        speed = 382.5 if self.is_dashing else (340 if sprinting else 255)
+        if self._pending_jump and not self.is_attack_locked():
+            self._consume_jump()
+        direction, sprinting = self._movement_input(keys)
+        self.is_dashing = sprinting
+        step_pixels = int(max(0.0, self.walk_power) * self.walk_power2
+                          * (PLAYER_RUN_MULTIPLIER if sprinting else 1.0))
+        speed = step_pixels * MOVEMENT_FPS
         attack_controls_locked = self.is_attack_locked()
         if self.hurt_timer > 0:
             self.hurt_timer = max(0, self.hurt_timer - dt)
             self.vx *= max(0, 1 - 4 * dt)
         elif attack_controls_locked:
             if not self.on_ground and self.last_attack_kind == "air":
-                self.vx = direction * speed * 0.6
+                self.vx = direction * speed
             else:
                 self.vx = 0
         else:
             self.vx = direction * speed
         if direction and not attack_controls_locked:
             self.facing = direction
-        self.x += self.vx * dt
+        if movement_tick:
+            self._move_attack_horizontally(self.vx / MOVEMENT_FPS, platforms)
 
         # Solid step obstacle blocking (e.g. step retaining wall)
         entity_bottom = self.y + self.rect.height
@@ -1565,27 +1675,40 @@ class Player:
         if self.air_down_charge_timer > 0:
             self.air_down_charge_timer = max(0, self.air_down_charge_timer - dt)
             self.vy = 0
-            fall_dt = dt if self.air_down_charge_timer == 0 else 0
-        else:
-            fall_dt = dt
-        if self.action_gravity == 0:
-            self.vy = 0.0
-            fall_dt = 0.0
-        if fall_dt > 0:
-            self.vy += GRAVITY * (self.action_gravity / 2) * fall_dt
-            self.y += self.vy * fall_dt
-        self.attack_motion_clock += dt * ANIMATION_FPS
-        while self.attack_motion_clock >= 1 and self.attack_motion_index < len(self.attack_motion_steps):
+        if movement_tick:
+            if self._jump_step_index < len(self._jump_steps):
+                dy = self._jump_steps[self._jump_step_index]
+                self._jump_step_index += 1
+                self.gravity_num = 0
+            elif self.air_down_charge_timer > 0 or self.action_gravity == 0:
+                dy = 0
+            elif self._knockback_vertical and self.vy < 0:
+                self.vy += self.action_gravity * MOVEMENT_FPS
+                dy = int(self.vy / MOVEMENT_FPS)
+                self.gravity_num = 0
+                self._knockback_vertical = dy < 0
+            else:
+                self.gravity_num += 1
+                dy = int(self.action_gravity * self.gravity_num)
+            self.vy = dy * MOVEMENT_FPS
+            self.y += dy
+        # MoveData consumes one runArr slice per logic frame. Empty frames
+        # must not bank time and collapse a later multi-frame motion into one.
+        self.attack_motion_clock = 0.0
+        if movement_tick and self.attack_motion_index < len(self.attack_motion_steps):
             move_x, move_y = self.attack_motion_steps[self.attack_motion_index]
             # MoveRun resolves vertical motion first, then consumes runX one
             # pixel at a time against solid map geometry.
             self.y += move_y
+            if move_y < 0:
+                self.on_ground = False
+                self.current_platform = None
+                self.gravity_num = 0
             self._move_attack_horizontally(
                 move_x * self.attack_motion_direction,
                 platforms,
             )
             self.attack_motion_index += 1
-            self.attack_motion_clock -= 1
         self.x = clamp(self.x, 12, world_width - self.rect.width - 12)
 
         # Platform landing detection. While grounded, follow the support
@@ -1607,7 +1730,9 @@ class Player:
         landed_plat = None
         landed_surface_y = None
         highest_top = 9999.0
-        if self.vy >= 0 and not grounded_snap:
+        jump_rising = (self._jump_step_index < len(self._jump_steps)
+                       and self._jump_steps[self._jump_step_index] < 0)
+        if self.vy >= 0 and not grounded_snap and not jump_rising:
             for plat in platforms:
                 if foot_r >= plat.rect.left and foot_l <= plat.rect.right and plat.covers_x(foot_x):
                     surface_y = plat.surface_y(foot_x)
@@ -1653,6 +1778,13 @@ class Player:
                     self.vy = 0.0
                     self.on_ground = True
 
+        if self.on_ground:
+            self.jump_count = 0
+            self.gravity_num = 0
+            self._jump_steps.clear()
+            self._jump_step_index = 0
+            self._knockback_vertical = False
+
         self.rect.topleft = round(self.x), round(self.y)
         if self.visual:
             if self.hurt_timer > 0:
@@ -1681,39 +1813,71 @@ class Player:
         self.run_attack_timer = max(0, self.run_attack_timer - dt)
         for skill_type in list(self.skill_cooldowns):
             self.skill_cooldowns[skill_type] = max(0, self.skill_cooldowns[skill_type] - dt)
-            if self.skill_cooldowns[skill_type] == 0:
+            if self.skill_cooldowns[skill_type] <= 1e-10:
                 del self.skill_cooldowns[skill_type]
         self.invincible = max(0, self.invincible - dt)
+        # Skin's animation lifecycle ends attacks even in the peaceful town,
+        # where no enemy-hit resolver runs. A fallback uses its attack timer.
+        if self.attack_active:
+            visual_attack = bool(self.visual and getattr(self.visual, "available", True))
+            ended = not self.visual.one_shot if visual_attack else self.attack_timer <= 0
+            if ended:
+                self.attack_active = False
+                self.active_action = None
+                self.action_gravity = 2
+                self.air_down_charge_timer = 0.0
+        if self._pending_jump and not self.is_attack_locked():
+            self._consume_jump()
 
     def jump(self, held_keys=None):
-        held_keys = held_keys or pygame.key.get_pressed()
-        down_held = bool(held_keys[pygame.K_s] or held_keys[pygame.K_DOWN])
+        held_keys = pygame.key.get_pressed() if held_keys is None else held_keys
+        self._pending_jump = True
+        self._pending_jump_down = bool(held_keys[pygame.K_s] or held_keys[pygame.K_DOWN])
+        if self.is_attack_locked():
+            return False
+        return self._consume_jump()
+
+    def _consume_jump(self):
+        down_held = self._pending_jump_down
+        self._pending_jump = False
+        self._pending_jump_down = False
         if down_held and self.on_ground and self.current_platform and getattr(self.current_platform, "is_one_way", False):
             # Down + Jump drops through one-way platform
             self.drop_through_timer = 0.25
             self.on_ground = False
             self.current_platform = None
             self.vy = 80.0
-            return
+            self._jump_steps.clear()
+            self._jump_step_index = 0
+            self.gravity_num = 0
+            return True
         if self.on_ground:
-            self.vy = -670
+            self.jump_count = 0
+        if self.jump_count < max(1, min(2, int(self.max_jumps))):
+            self.jump_count += 1
+            self._jump_steps = [int(y) for _, y in original_run_power_steps(
+                0, PLAYER_JUMP_POWER, PLAYER_JUMP_TICKS)]
+            self._jump_step_index = 0
+            self.gravity_num = 0
+            self._knockback_vertical = False
+            self.vy = self._jump_steps[0] * MOVEMENT_FPS
             self.on_ground = False
             self.current_platform = None
             # Match the SWF's KeyControl, which calls SkinPlay("跳") as soon
             # as a jump starts instead of waiting for the next movement tick.
             if self.visual:
                 self.visual.play("跳", loop=True, force=True)
+            return True
+        return False
 
     def attack(self, held_keys=None, requested_kind=None):
         if self.attack_lock <= 0 and self.hurt_timer <= 0:
             held_keys = held_keys or pygame.key.get_pressed()
-            horiz_dir = int(bool(held_keys[pygame.K_d] or held_keys[pygame.K_RIGHT])) - int(
-                bool(held_keys[pygame.K_a] or held_keys[pygame.K_LEFT])
-            )
+            horiz_dir, sprinting = self._movement_input(held_keys)
             if horiz_dir:
                 self.facing = horiz_dir
 
-            run_attack = requested_kind is None and self.is_dashing and self.on_ground
+            run_attack = requested_kind is None and sprinting and self.on_ground
             if requested_kind:
                 attack_kind = requested_kind
             elif run_attack:
@@ -1767,7 +1931,10 @@ class Player:
             self.attack_targets.clear()
             self.skill_hit_targets.clear()
             skill_cd_frames = int(skill.get("cooldown", 0) or 0)
-            skill_cooldown = 0.5 if skill_cd_frames > 0 else 0.0
+            # Running itself has no cooldown. The separate a5 run attack
+            # uses its original 27-frame cooldown, advanced at 27 fps.
+            skill_cooldown = (skill_cd_frames / MOVEMENT_FPS if attack_kind == "run"
+                              else (0.5 if skill_cd_frames > 0 else 0.0))
             lock_frames = ATTACK_LOCK_FRAMES.get(attack_kind, 8)
             self.attack_lock = lock_frames / ANIMATION_FPS
             if self.visual:
@@ -1787,7 +1954,7 @@ class Player:
                 self.air_down_charge_timer = charge_frames / fps
                 self.vy = 0
             if skill_cooldown > 0:
-                self.skill_cooldowns[skill_type] = 0.5
+                self.skill_cooldowns[skill_type] = skill_cooldown
             self.mp -= mana_cost
             if attack_kind == "skill1":
                 self.invincible = max(self.invincible, 8 / ANIMATION_FPS)
@@ -1795,10 +1962,6 @@ class Player:
                 self.invincible = max(self.invincible, 40 / ANIMATION_FPS)
             if run_attack:
                 self.run_attack_timer = self.attack_lock
-            if self.is_dashing:
-                self.dash_key = None
-                self.is_dashing = False
-                self.last_direction_tap.clear()
             return True
         return False
 
@@ -1845,10 +2008,6 @@ class Player:
     def take_hit(self, damage, source_x):
         if self.invincible > 0:
             return
-        if self.is_dashing:
-            self.dash_key = None
-            self.is_dashing = False
-            self.last_direction_tap.clear()
         self.hp = max(0, self.hp - damage)
         self.hurt_timer = 0.18
         self.attack_active = False
@@ -1861,6 +2020,11 @@ class Player:
         self.air_down_charge_timer = 0
         self.vx = -260 if source_x > self.rect.centerx else 260
         self.vy = -190
+        self._knockback_vertical = True
+        self._jump_steps.clear()
+        self._jump_step_index = 0
+        self.on_ground = False
+        self.current_platform = None
         if self.visual:
             self.visual.play("被打", loop=True, force=True)
 
@@ -2059,9 +2223,10 @@ class Game:
         dpi_scale = _enable_windows_dpi_awareness()
         pygame.init()
         pygame.display.set_caption(
-            "勇者之刃 · 信仰篇 (F9: 940×580 | F10: 原版默认尺寸 | F12: 2倍超清 | F11: 全屏)"
+            "勇者之刃 · 信仰篇 (F9: 原版940×580 | F10: 系统缩放 | F12: 2倍 | F11: 全屏)"
         )
-        self.default_scale = float(window_scale) if window_scale is not None else dpi_scale
+        self.dpi_scale = dpi_scale
+        self.default_scale = float(window_scale) if window_scale is not None else 1.0
         self.render_scale = 1.0
         self.is_fullscreen = False
         self.stage_offset = (0, 0)
@@ -2687,6 +2852,7 @@ class Game:
 
         self.game_state = "LOBBY"
         if hasattr(self, "lobby") and self.lobby:
+            self.lobby.apply_player_skills(self.player)
             self.lobby.active_modal = None
             self.lobby.camera_x = 0.0
             self.lobby.show_toast(f"欢迎来到勇者村！按 M 或在右下角选择地图出征。")
@@ -2757,6 +2923,8 @@ class Game:
                 p.mp = min(prev_max_mp, p.mp + prev_max_mp // 2)
 
         self.inventory.apply_equipment(self.player)
+        if getattr(self, "lobby", None):
+            self.lobby.apply_player_skills(self.player)
         self.current_weapon_hand = int(self.inventory.equipment.active_weapon_slot == 5)
         self.spawn_wave()
 
@@ -2901,6 +3069,8 @@ class Game:
                     en.attack_damage = max(1, round(en.attack_damage * (1.0 + (diff_mult - 1.0) * 0.6)))
 
     def _pause_game(self):
+        if getattr(self, "player", None):
+            self.player.clear_input()
         self._pause_return_state = getattr(self, "game_state", "PLAYING")
         self.game_state = "PAUSED"
 
@@ -2974,22 +3144,8 @@ class Game:
                 self.toggle_bag()
             elif res == "pause_menu":
                 self._pause_game()
-            elif not self.bag_modal.is_open and self.lobby.active_modal is None and key in (pygame.K_l, pygame.K_v):
-                self._switch_equipped_weapon()
-            elif not self.bag_modal.is_open and self.lobby.active_modal is None and key == pygame.K_c:
-                self._toggle_equipped_fashion()
-            elif not self.bag_modal.is_open and self.lobby.active_modal is None and key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                self._use_quick_item((pygame.K_1, pygame.K_2, pygame.K_3).index(key))
-            elif not self.bag_modal.is_open and self.lobby.active_modal is None and key in (pygame.K_h, pygame.K_u, pygame.K_i, pygame.K_o):
-                self._trigger_skill_slot((pygame.K_h, pygame.K_u, pygame.K_i, pygame.K_o).index(key))
-            elif not self.bag_modal.is_open and key in Player.LEFT_KEYS + Player.RIGHT_KEYS:
-                p = getattr(self, "player", None)
-                if p:
-                    p.direction_key_down(key, pygame.time.get_ticks() / 1000.0)
-            elif key == pygame.K_k:
-                p = getattr(self, "player", None)
-                if p:
-                    p.jump(pygame.key.get_pressed())
+            elif self._player_controls_available():
+                self._handle_player_key(key)
             return
 
         if current_state == "PAUSED":
@@ -3054,36 +3210,49 @@ class Game:
             if key == pygame.K_r:
                 self.reset()
             return
-        if key in Player.LEFT_KEYS + Player.RIGHT_KEYS:
-            p.direction_key_down(key, pygame.time.get_ticks() / 1000.0)
+        self._handle_player_key(key)
+
+    def _player_controls_available(self):
+        state = getattr(self, "game_state", "PLAYING")
+        if state not in ("PLAYING", "LOBBY"):
+            return False
+        if getattr(getattr(self, "bag_modal", None), "is_open", False):
+            return False
+        return state != "LOBBY" or getattr(getattr(self, "lobby", None), "active_modal", None) is None
+
+    def _start_player_attack(self, kind=None):
+        """Town and stages share Player.KeyControl's attack/skill path."""
+        p = getattr(self, "player", None)
+        if not p or not self._player_controls_available():
+            return False
+        if not p.attack(pygame.key.get_pressed(), requested_kind=kind):
+            return False
+        if getattr(self, "game_state", "PLAYING") == "PLAYING" and (not p.visual or not p.visual.available):
+            self.resolve_player_attack()
+        if hasattr(self, "sound_manager"):
+            if kind is None:
+                self.sound_manager.play("swing")
+            elif kind == "skill4":
+                self.sound_manager.play("skill4")
+        return True
+
+    def _handle_player_key(self, key):
+        p = getattr(self, "player", None)
+        if not p or not self._player_controls_available():
             return
+        # BasicKey counts consecutive presses across all gameplay keys, so
+        # A, J, A must not be interpreted as a direction double tap.
+        p.key_down(key, pygame.time.get_ticks() / 1000.0)
         if key == pygame.K_k:
             p.jump(pygame.key.get_pressed())
         elif key in (pygame.K_j, pygame.K_z):
-            if p.attack(pygame.key.get_pressed()) and (not p.visual or not p.visual.available):
-                self.resolve_player_attack()
-            if hasattr(self, "sound_manager"):
-                self.sound_manager.play("swing")
-        elif key == pygame.K_1:
-            self._use_quick_item(0)
-        elif key == pygame.K_2:
-            self._use_quick_item(1)
-        elif key == pygame.K_3:
-            self._use_quick_item(2)
-        elif key == pygame.K_h:
-            if p.attack(requested_kind="skill1") and (not p.visual or not p.visual.available):
-                self.resolve_player_attack()
-        elif key == pygame.K_u:
-            if p.attack(requested_kind="skill2") and (not p.visual or not p.visual.available):
-                self.resolve_player_attack()
-        elif key == pygame.K_i:
-            if p.attack(requested_kind="skill3") and (not p.visual or not p.visual.available):
-                self.resolve_player_attack()
-        elif key in (pygame.K_o, pygame.K_4):
-            if p.attack(requested_kind="skill4") and (not p.visual or not p.visual.available):
-                self.resolve_player_attack()
-            if hasattr(self, "sound_manager"):
-                self.sound_manager.play("skill4")
+            self._start_player_attack()
+        elif key in (pygame.K_1, pygame.K_2, pygame.K_3):
+            self._use_quick_item((pygame.K_1, pygame.K_2, pygame.K_3).index(key))
+        elif key in (pygame.K_h, pygame.K_u, pygame.K_i, pygame.K_o):
+            self._trigger_skill_slot((pygame.K_h, pygame.K_u, pygame.K_i, pygame.K_o).index(key))
+        elif key == pygame.K_4:
+            self._trigger_skill_slot(3)
         elif key in (pygame.K_l, pygame.K_v):
             self._switch_equipped_weapon()
         elif key == pygame.K_c:
@@ -3669,6 +3838,9 @@ class Game:
 
     def draw_player(self, p, camera):
         s = getattr(self, "render_scale", 1.0)
+        render_x, render_y = p.render_position()
+        center_x = render_x + p.rect.width / 2
+        bottom_y = render_y + p.rect.height
         facing = getattr(p, "attack_facing", p.facing) if p.attack_active else p.facing
         platforms = self.get_stage_platforms()
         if p.visual and hasattr(p.visual, "shadow_metrics"):
@@ -3677,8 +3849,8 @@ class Game:
             off_x, shadow_base_w = (0.0, 44)
         draw_ground_shadow(
             self.screen,
-            p.rect.centerx + off_x,
-            p.rect.bottom,
+            center_x + off_x,
+            bottom_y,
             platforms,
             shadow_base_w,
             11,
@@ -3687,10 +3859,10 @@ class Game:
             render_scale=s,
         )
 
-        if p.visual and p.visual.draw(self.screen, p.rect.centerx - camera, p.rect.bottom, facing, render_scale=s):
+        if p.visual and p.visual.draw(self.screen, center_x - camera, bottom_y, facing, render_scale=s):
             return
-        x = round(p.rect.x - camera)
-        y = p.rect.y
+        x = round(render_x - camera)
+        y = round(render_y)
         if p.invincible > 0 and int(p.invincible * 18) % 2 == 0:
             return
         pygame.draw.rect(self.screen, (48, 75, 151), scale_rect((x + 5, y + 27, 32, 37), s), border_radius=round(8 * s))
@@ -3760,6 +3932,8 @@ class Game:
         self.bag_modal.context_menu = None
         self.bag_modal.selected_item_id = None
         if is_open:
+            if getattr(self, "player", None):
+                self.player.clear_input()
             self.inventory.equipment.compact_bag()
             self.inventory.apply_equipment(getattr(self, "player", None))
 
@@ -3821,14 +3995,9 @@ class Game:
         )
 
     def _trigger_skill_slot(self, slot_index: int) -> bool:
-        p = getattr(self, "player", None)
-        if not p or slot_index < 0 or slot_index >= 4:
+        if slot_index < 0 or slot_index >= 4:
             return False
-        skill_kind = f"skill{slot_index + 1}"
-        if p.attack(requested_kind=skill_kind) and (not p.visual or not p.visual.available):
-            self.resolve_player_attack()
-            return True
-        return False
+        return self._start_player_attack(f"skill{slot_index + 1}")
 
     def _tick_hud_ui(self, dt: float):
         self._ensure_ui_systems()
@@ -4039,7 +4208,8 @@ class Game:
 
         p = self.player
         w_width = self.get_world_width()
-        camera = clamp(p.rect.centerx - WIDTH // 2, 0, w_width - WIDTH)
+        render_x, _render_y = p.render_position()
+        camera = clamp(render_x + p.rect.width / 2 - WIDTH // 2, 0, w_width - WIDTH)
         self.draw_background(camera)
         self.draw_platforms(camera)
         platforms = self.get_stage_platforms()
@@ -4558,7 +4728,7 @@ class Game:
                         self._init_display(1.0, fullscreen=False, explicit=True)
                         continue
                     if event.key == pygame.K_F10:
-                        self._init_display(self.default_scale, fullscreen=False, explicit=True)
+                        self._init_display(self.dpi_scale, fullscreen=False, explicit=True)
                         continue
                     if event.key == pygame.K_F12:
                         self._init_display(2.0, fullscreen=False, explicit=True)
@@ -4584,8 +4754,11 @@ class Game:
                         if not getattr(event, "repeat", False):
                             self.handle_key(event.key)
                 elif event.type == pygame.KEYUP:
-                    if getattr(self, "game_state", "PLAYING") in ("PLAYING", "LOBBY") and hasattr(self, "player") and self.player:
-                        self.player.direction_key_up(event.key)
+                    if hasattr(self, "player") and self.player:
+                        self.player.key_up(event.key)
+                elif event.type == pygame.WINDOWFOCUSLOST:
+                    if getattr(self, "player", None):
+                        self.player.clear_input()
             self.update(dt)
             self.draw()
         pygame.quit()

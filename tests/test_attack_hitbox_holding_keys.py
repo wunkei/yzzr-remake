@@ -103,14 +103,14 @@ class TestAttackHitboxHoldingKeys(unittest.TestCase):
         p.facing = 1
         keys_both = FakeKeys({pygame.K_a: 1, pygame.K_d: 1})
         p.attack(keys_both)
-        self.assertEqual(p.facing, 1, "Facing should remain 1 when both A and D are pressed")
-        self.assertEqual(p.attack_facing, 1)
+        self.assertEqual(p.facing, -1, "Original KeyControl gives left walking priority when both are held")
+        self.assertEqual(p.attack_facing, -1)
 
         p.visual.frame = 50
         boxes = Game.current_player_attack_boxes(p)
         self.assertTrue(len(boxes) > 0)
         for box in boxes:
-            self.assertGreater(box.centerx, p.rect.centerx)
+            self.assertLess(box.centerx, p.rect.centerx)
 
     def test_fallback_visual_hitbox_stays_consistent(self):
         # Without visual

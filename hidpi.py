@@ -1,9 +1,8 @@
 """High-DPI display detection, Lanczos premultiplied-alpha sprite scaling, and native font bank.
 
-Ensures that on Windows high-DPI displays (e.g. 150% / 144 DPI on 2560x1600),
-the 940x580 logical SWF stage opens at its true 940x580 DIP physical size
-(1410x870 physical pixels at 150% DPI) with zero DWM bitmap blur, native
-high-DPI FreeType glyph rasterization, and cached Lanczos-sharpened artwork.
+Keeps Windows from silently scaling the original 940x580 physical-pixel stage.
+Explicit larger windows use native FreeType glyph rasterization and cached
+artwork scaling; system DPI no longer enlarges the default window.
 """
 
 from __future__ import annotations

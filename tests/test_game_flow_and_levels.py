@@ -438,10 +438,8 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         p.x = 160.0
         p.y = float(GROUND_Y - p.rect.height)
         p.rect.topleft = (round(p.x), round(p.y))
-        p.vy = -670.0
-        p.on_ground = False
-
         keys = collections.defaultdict(bool)
+        self.assertTrue(p.jump(keys))
         for _ in range(20):
             p.update(0.016, keys, world_width=WORLD_WIDTH, platforms=platforms)
         self.assertLess(p.rect.bottom, target_plat.rect.top)
@@ -490,8 +488,7 @@ class GameFlowAndLevelsTests(unittest.TestCase):
         self.assertEqual(p.rect.bottom, 516)
 
         # Jump up over the step onto stone platform (y=444)
-        p.vy = -670.0
-        p.on_ground = False
+        self.assertTrue(p.jump(right_keys))
         for _ in range(45):
             p.update(0.016, right_keys, world_width=1600, platforms=platforms)
 

@@ -1,7 +1,7 @@
 """Lobby / Town scene module for the game (Map 0 / 勇者村).
 
-Provides the peaceful town hub where players can walk, interact with NPCs,
-manage potions, upgrade skills, and select stages to embark on.
+Provides the town hub with the original player movement and combat controls,
+NPC services, skill upgrades, and stage selection.
 """
 
 from __future__ import annotations
@@ -274,14 +274,25 @@ class LobbyScene:
         self.toast_message = message
         self.toast_timer = duration
 
+    def apply_player_skills(self, player) -> None:
+        # Player.as enables jumpX2 when the learned general skill d1 is set.
+        # Reapply it when a scene creates a new Player as well as after learning.
+        player.max_jumps = 2 if self.double_jump_unlocked else 1
+
     def open_map(self) -> None:
         """goGameXX -> SelMap.Open(): close other panels and open page one."""
         if self.game and getattr(self.game, "bag_modal", None):
             self.game._set_bag_open(False)
         self.map_page = 1
         self.sel_map.open(1)
-        self.active_modal = "sel_map"
+        self.open_modal("sel_map")
         self.hitboxes.clear()
+
+    def open_modal(self, name: str) -> None:
+        self.active_modal = name
+        player = getattr(self.game, "player", None)
+        if player:
+            player.clear_input()
 
     def get_nearest_npc(self, player_x: float) -> tuple[NPC | None, float]:
         nearest = None
@@ -306,12 +317,11 @@ class LobbyScene:
                 self.door_timer = 0.0
                 self.door_frame_index = (self.door_frame_index + 1) % len(self.door_frames)
 
-        # Update player in peace mode
+        # Player owns action completion as well as movement in every scene.
         if self.game and hasattr(self.game, "player") and self.game.player:
             player = self.game.player
             bag_open = bool(self.game and getattr(self.game, "bag_modal", None) and self.game.bag_modal.is_open)
             if self.active_modal is None and not bag_open:
-                # Normal peaceful movement
                 player.update(
                     dt,
                     keys if keys is not None else pygame.key.get_pressed(),
@@ -329,7 +339,8 @@ class LobbyScene:
                     player.vx = 0.0
 
             # Follow camera
-            target_cam = player.rect.centerx - WIDTH // 2
+            render_x, _render_y = player.render_position()
+            target_cam = render_x + player.rect.width / 2 - WIDTH // 2
             max_cam = LOBBY_WORLD_WIDTH - WIDTH
             self.camera_x = max(0.0, min(float(max_cam), float(target_cam)))
 
@@ -376,8 +387,12 @@ class LobbyScene:
                     self.open_map()
                 return None
 
-            # Interaction key J (or Enter/Space)
-            if self.active_modal is None and event.key in (pygame.K_j, pygame.K_RETURN, pygame.K_SPACE):
+            if self.game and getattr(getattr(self.game, "bag_modal", None), "is_open", False):
+                return None
+
+            # Map0 NPCs use mouse clicks. Keep Enter/Space as convenience
+            # interactions; J belongs to the original player attack input.
+            if self.active_modal is None and event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 if self.game and hasattr(self.game, "player") and self.game.player:
                     px = self.game.player.rect.centerx
                     # The rightmost Map0 door is the normal stage entrance.
@@ -389,19 +404,16 @@ class LobbyScene:
                     # Check nearest NPC
                     npc, dist = self.get_nearest_npc(px)
                     if npc and dist < 90:
-                        self.active_modal = npc.id
+                        self.open_modal(npc.id)
                         return None
 
-            # W / Up key near door opens map selection, or near NPC opens interaction
+            # Door.as uses Up near a portal. NPCs do not consume Up, which
+            # must remain available for the player's rising attack.
             if self.active_modal is None and event.key in (pygame.K_w, pygame.K_UP):
                 if self.game and hasattr(self.game, "player") and self.game.player:
                     px = self.game.player.rect.centerx
                     if abs(px - LOBBY_STAGE_PORTAL_X) < 120:
                         self.open_map()
-                        return None
-                    npc, dist = self.get_nearest_npc(px)
-                    if npc and dist < 90:
-                        self.active_modal = npc.id
                         return None
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -452,7 +464,7 @@ class LobbyScene:
             for npc in self.npcs:
                 n_rect = self.hitboxes.get(f"npc_{npc.id}")
                 if n_rect and n_rect.collidepoint(mpos):
-                    self.active_modal = npc.id
+                    self.open_modal(npc.id)
                     return None
 
         return None
@@ -510,7 +522,7 @@ class LobbyScene:
                         self.gold -= 200
                         self.double_jump_unlocked = True
                         if self.game and hasattr(self.game, "player") and self.game.player:
-                            self.game.player.max_jumps = 2
+                            self.apply_player_skills(self.game.player)
                         self.show_toast("恭喜掌握通用技能【二段跳】！空中按跳跃即可触发！")
                     else:
                         self.show_toast("金币不足！学习二段跳需 200 金币")
@@ -699,14 +711,14 @@ class LobbyScene:
             p_box = scale_rect((round(prompt_x - 90), prompt_y, 180, 28), s)
             pygame.draw.rect(surface, (25, 20, 30, 230), p_box, border_radius=round(6 * s))
             pygame.draw.rect(surface, (255, 210, 100), p_box, max(2, round(2 * s)), border_radius=round(6 * s))
-            _crisp_text(surface, "▼ 传送门 [W/J 出征]", self._f(13, s), p_box.center, (255, 235, 180), centered=True)
+            _crisp_text(surface, "▼ 传送门 [W 出征]", self._f(13, s), p_box.center, (255, 235, 180), centered=True)
 
         # NPC prompt
         npc, dist = self.get_nearest_npc(px)
         if npc and dist < 85:
             screen_x = npc.rect.centerx - self.camera_x
             bubble_y = npc.rect.top - 66
-            text = f"{npc.name} [按 J 交互]"
+            text = f"{npc.name} [点击或按 Enter 交互]"
             f13 = self._f(13, s)
             tw, _th = f13.size(text)
             b_box = pygame.Rect(round(screen_x * s - tw / 2 - 10 * s), round(bubble_y * s), tw + round(20 * s), round(26 * s))

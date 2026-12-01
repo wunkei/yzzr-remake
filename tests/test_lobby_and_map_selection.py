@@ -288,9 +288,9 @@ class LobbyAndMapSelectionTests(unittest.TestCase):
         self.assertEqual(nearest.id, "potion")
         self.assertEqual(dist, 0)
 
-        # Pressing J near a town service opens its original interaction.
+        # Enter keeps the keyboard shortcut; J remains the attack key.
         game.player.rect.centerx = 960
-        lobby.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_j))
+        lobby.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
         self.assertEqual(lobby.active_modal, "potion")
 
         # Background and world width remain those of Map0.

@@ -4,7 +4,6 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -15,7 +14,7 @@ if str(ROOT) not in sys.path:
 
 import pygame
 
-from main import ANIMATION_FPS, Game
+from main import ANIMATION_FPS, Game, Player
 
 
 class WeaponSwitchTimingTests(unittest.TestCase):
@@ -24,9 +23,7 @@ class WeaponSwitchTimingTests(unittest.TestCase):
         self.game.game_state = "PLAYING"
         self.game.game_over = False
         self.game.victory = False
-        self.game.player = SimpleNamespace(
-            visual=None, level=1, hp=100, max_hp=100, mp=100, max_mp=100,
-        )
+        self.game.player = Player()
         self.game._ensure_ui_systems()
         self.game.inventory.apply_equipment(self.game.player)
 
