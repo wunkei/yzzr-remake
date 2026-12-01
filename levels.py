@@ -1,5 +1,6 @@
 """Stages shared by the title screen and the battle scene."""
 
+import json
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,6 +14,16 @@ class Stage(NamedTuple):
 _MAP_IMAGES = Path(__file__).resolve().parent / "Map0_v1910" / "images"
 _MAPS_DIR = Path(__file__).resolve().parent / "python_assets" / "maps"
 _ONBOARDING_DIR = Path(__file__).resolve().parent / "python_assets" / "onboarding"
+_VOLCANO_DIR = Path(__file__).resolve().parent / "python_assets" / "volcano"
+_VOLCANO_MANIFEST = _VOLCANO_DIR / "maps.json"
+VOLCANO_MAPS = (
+    json.loads(_VOLCANO_MANIFEST.read_text(encoding="utf-8")).get("submaps", {})
+    if _VOLCANO_MANIFEST.is_file() else {}
+)
+
+# Stage 2 still uses its existing three encounter groups; stages 1 and 7
+# traverse each of the five source submaps in order.
+STAGE_WAVE_COUNTS = {1: 5, 2: 3, 7: 5}
 
 STAGES = {
     1: Stage(
@@ -30,6 +41,7 @@ STAGES = {
 STAGE_SUBMAPS: dict[int, dict[int, Path]] = {
     1: {sub: _MAPS_DIR / f"map_1_{sub}.png" for sub in range(1, 6)},
     2: {sub: _MAPS_DIR / f"map_2_{sub}.png" for sub in range(1, 6)},
+    7: {sub: _VOLCANO_DIR / f"map_7_{sub}.png" for sub in range(1, 6)},
 }
 
 # Exact door name ("继续" or "回村") and SWF registration coordinates (x, y) extracted from Map1_v2.swf & Map2_v2.swf
@@ -45,13 +57,15 @@ STAGE_SUBMAP_DOORS: dict[tuple[int, int], tuple[str, tuple[float, float]]] = {
     (2, 4): ("继续", (1433.5, 521.1)),
     (2, 5): ("回村", (991.5, 522.1)),
 }
+for _sub, _map in VOLCANO_MAPS.items():
+    STAGE_SUBMAP_DOORS[(7, int(_sub))] = (_map["door_name"], tuple(_map["door_pos"]))
 
 EXTENDED_STAGES = {
     3: Stage("冰雪废墟", "冰封巨兽", _MAP_IMAGES / "232.png"),
     4: Stage("死亡流沙", "荒漠沙王", _MAP_IMAGES / "555.jpg"),
     5: Stage("万年雪山", "雪山狂猿", _MAP_IMAGES / "232.png"),
     6: Stage("废弃都市", "失控机甲", _MAP_IMAGES / "414.jpg"),
-    7: Stage("火山的噩梦", "熔岩领主", _MAP_IMAGES / "555.jpg"),
+    7: Stage("火山的噩梦", "熔岩魔", _VOLCANO_DIR / "map_7_1.png"),
     8: Stage("堕落城堡", "堕落魔王", _MAP_IMAGES / "414.jpg"),
     9: Stage("幽灵船", "深渊船长", _MAP_IMAGES / "61.jpg"),
     10: Stage("机械城", "钢铁统帅", _MAP_IMAGES / "414.jpg"),

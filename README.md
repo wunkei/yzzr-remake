@@ -13,6 +13,14 @@
 
 近战判定读取武器 SWF 中透明的 `HitXX` 子对象：`python_assets/weapon_hitboxes.json` 保存五把剑的逐帧框位置，`tools/extract_weapon_hitboxes.py` 可从 SWF 重建。判定数据以 FFDec 导出的武器帧画布为坐标基准。剑士逐帧动作参数从 `DataX_v1920.swf` 的 `PlayerXML_0` 提取至 `python_assets/original_swordsman_player_frames.json`；技能1–4按原版动作帧、武器有效帧和技能次数结算，并读取冷却、MP 消耗、重力、位移、伤害、挑高、击退和硬直数据。技能2“断空追击”的空中连击和无敌时间也按原版数据驱动。敌人属性、受击框和完整战斗公式仍属于原型近似。
 
+## 第 7 关 · 火山的噩梦
+
+火山已接回 `Map7.swf` 的五张原生 1600×600 子地图、远景视差、前景、地面曲线和传送门。按 v19200 的难度数据加载小恐龙3、小恐龙4、火鸟与熔岩魔，保留开场 4 秒出怪等待、同屏数量、补怪节奏及最后一区击败首领的通关条件。怪物、火球、熔岩柱、火鸟冲击和火图腾使用 `Enemy7_v2.swf` 的原始帧图与注册点。
+
+地面伤害来自熔岩魔的天火术：一次生成 10 枚火图腾，经过预警和下落后，地面火焰仍能命中玩家。每枚火焰对同一玩家只判定一次，跳出火焰攻击框可以避开；空中仍可能撞到下落的火焰。伤害按原版基础攻击、防御、随机附伤和魔抗计算，并保留技能无敌。暂停、打开背包时停止更新，换区域清除旧火焰。已核对的原版静态地板没有定时扣血代码，因此没有额外添加全地面持续失血。
+
+构建工具为 `tools/build_volcano_assets.py`、`tools/build_volcano_encounters.py`、`tools/build_volcano_enemies.py`；素材来源和伤害证据见 `python_assets/volcano/SOURCE.md` 与 `HAZARDS.md`。第五张地图的前景目前保留初始帧；完整装备被动、掉落与通用受击位移仍沿用现有战斗系统。
+
 ## 项目结构
 
 - `main.py`、`character_preview.py`：当前 Python 原型与角色预览入口。

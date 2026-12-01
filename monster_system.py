@@ -68,6 +68,7 @@ ASSETS_DIR = ROOT / "python_assets"
 MONSTERS_JSON = ASSETS_DIR / "original_monsters.json"
 ATTACKS_JSON = ASSETS_DIR / "original_monster_attacks.json"
 STAGE12_MANIFEST_JSON = ASSETS_DIR / "stage1_stage2_manifest.json"
+VOLCANO_MANIFEST_JSON = ASSETS_DIR / "volcano" / "enemies.json"
 
 ANIMATION_FPS = 30
 GROUND_Y = 523
@@ -96,6 +97,9 @@ def load_stage12_enemy_manifest() -> dict[str, dict[str, Any]]:
                 _STAGE12_ENEMY_MANIFEST_CACHE = {}
         else:
             _STAGE12_ENEMY_MANIFEST_CACHE = {}
+        if VOLCANO_MANIFEST_JSON.is_file():
+            raw = json.loads(VOLCANO_MANIFEST_JSON.read_text(encoding="utf-8"))
+            _STAGE12_ENEMY_MANIFEST_CACHE.update(raw.get("enemies", {}))
     return _STAGE12_ENEMY_MANIFEST_CACHE
 
 
@@ -139,6 +143,27 @@ def find_monster_id_by_name(name: str) -> int | None:
         if m_name and (m_name in name or name.startswith(m_name)):
             return int(mid_str)
     return None
+
+
+def source_enemy_damage(
+    base_damage: float,
+    player: Any,
+    hit_count: int = 1,
+    magic_attack: float = 0,
+    *,
+    random_value: float | None = None,
+) -> int:
+    """v19200 Player.HpXX enemy damage, preserving its int assignments.
+
+    Attack count divides defense, not the attack damage. Skill-specific
+    buffs are handled by the existing player hit path after this amount.
+    """
+    defense = float(getattr(player, "defense", 0))
+    damage = max(0, int(base_damage - defense / max(1, hit_count)))
+    roll = random.random() if random_value is None else random_value
+    damage = int(damage + base_damage * (roll * 3 + 2) / 100)
+    resistance = float(getattr(player, "magic_resist", 0))
+    return int(damage * (1 + magic_attack / 100) / (1 + resistance / 100))
 
 
 def original_run_power_steps(
@@ -275,7 +300,7 @@ class MonsterVisual:
         self.current_frame = 1
         self.elapsed_time = 0.0
         self.is_finished = False
-        self.anim_fps = 24.0
+        self.anim_fps = float(self.meta.get("animation_fps", 24.0))
 
     def play(self, action: str, force: bool = False):
         if action not in self.timeline and action.startswith("攻击") and "攻击1" in self.timeline:
@@ -352,6 +377,7 @@ class MigratedEnemy:
         attack_damage: int | None = None,
         monster_id: int | None = None,
         ground_y: float | None = None,
+        source_profile: dict[str, Any] | None = None,
     ):
         self.kind = kind
         self.name = name or ("关卡领主" if kind == 2 else ("重装护卫" if kind == 1 else "前哨小怪"))
@@ -365,6 +391,24 @@ class MigratedEnemy:
         monsters_db, attacks_db = load_monster_databases()
         data = monsters_db.get(str(monster_id), {}) if monster_id else {}
         self.attacks_data = attacks_db.get(str(monster_id), []) if monster_id else []
+        self.source_profile = source_profile
+        self.logic_fps = 27 if source_profile is not None else ANIMATION_FPS
+        self.is_flying = bool(source_profile and float(source_profile.get("gravity_per_tick", 2)) == 0)
+        self.gravity = (float(source_profile.get("gravity_per_tick", 2)) * self.logic_fps ** 2
+                        if source_profile is not None else GRAVITY)
+        self.visible = True
+        self.flight_clock = 0.0
+        self.flight_range = 0.0
+        self.flight_downward = True
+        self.flight_reroll = False
+        self.firebird_attack_time: float | None = None
+        self.source_ai_clock = 0.0
+        if source_profile is not None:
+            # Map 7 profiles must remain difficulty-specific. The historical
+            # merged database overwrites ordinary values with later tables.
+            data = dict(source_profile)
+            data["speed"] = source_profile.get("speed_per_tick", 0)
+            self.attacks_data = source_profile.get("attacks", [])
 
         # Dimensions & Base Stats
         if kind == 2:
@@ -393,6 +437,15 @@ class MigratedEnemy:
             self.knockback_resist = data.get("knockback_resist", 1.0)
 
         # Allow explicit constructor overrides for tests/custom waves
+        if source_profile is not None:
+            self.default_speed = float(data.get("speed", 0)) * self.logic_fps
+            # v19200 firebird HP is 0.7 in all four tables. Enemy.as casts HP
+            # to int, and EnemyHuoNiao has no replacement value. Keep the
+            # raw value in source_profile, but allow a live, one-hit bird.
+            base_hp = max(1, int(base_hp))
+            self.defense = float(data.get("defense", 0))
+            if attack_damage is None and self.attacks_data:
+                self.attack_damage = int(self.attacks_data[0].get("hp", 0)) * float(data.get("attack_factor", 1))
         self.hp = self.max_hp = max_hp if max_hp is not None else base_hp
         self.speed = speed if speed is not None else self.default_speed
 
@@ -436,10 +489,16 @@ class MigratedEnemy:
             interval_frames = 135
             if i < len(self.attacks_data):
                 interval_frames = self.attacks_data[i].get("interval", 135)
-            interval_sec = interval_frames / ANIMATION_FPS
+            interval_sec = interval_frames / self.logic_fps
             self.attack_intervals.append(interval_sec)
             # Randomized initial cooldown offset matching AS3
-            self.attack_cooldowns.append(random.uniform(0.1, min(0.8, interval_sec)))
+            if source_profile is not None:
+                # Enemy.set_attack_Time starts an elapsed counter at
+                # int(interval * Math.random()), then counts toward interval.
+                remaining_frames = interval_frames - int(interval_frames * random.random())
+                self.attack_cooldowns.append(remaining_frames / self.logic_fps)
+            else:
+                self.attack_cooldowns.append(random.uniform(0.1, min(0.8, interval_sec)))
 
         # Backward-compatible attack cooldown timer
         self.attack_cd = self.attack_cooldowns[0] if self.attack_cooldowns else 0.5
@@ -447,6 +506,8 @@ class MigratedEnemy:
         self.attack_elapsed_frames = 0.0
         self.attack_did_hit = False
         self.current_attack_index = 0
+        self.attack_serial = 0
+        self._attack_hit_instance: tuple[int, int] | None = None
 
         # State Machine: "站立", "移动", "攻击1", "被打", "死亡"
         self.state = "站立"
@@ -476,10 +537,20 @@ class MigratedEnemy:
             sprite_key = "longneck_totem"
         elif "长脖" in self.name or self.monster_id == 6:
             sprite_key = "boss_longneck"
+        elif self.monster_id in (20, 21, 22, 23):
+            sprite_key = {
+                20: "volcano_dinosaur3", 21: "volcano_dinosaur4",
+                22: "volcano_firebird", 23: "volcano_boss",
+            }[self.monster_id]
         self.visual = MonsterVisual(dummy_id=dummy_num, sprite_key=sprite_key, name=self.name)
 
     def hitbox(self) -> pygame.Rect:
         """Returns entity hurtbox matching original Hit.as bounds."""
+        if self.source_profile is not None and self.visual.meta.get("hurtbox"):
+            x, y, width, height = self.visual.meta["hurtbox"]
+            left = -x - width if self.facing > 0 else x
+            return pygame.Rect(round(self.rect.centerx + left), round(self.rect.bottom + y),
+                               max(1, round(width)), max(1, round(height)))
         if self.kind == 2:
             width, height = round(self.w * 0.9), round(self.h * 0.95)
         else:
@@ -495,7 +566,7 @@ class MigratedEnemy:
         """Returns attack hitbox on active hit frame."""
         if self.attack_frame is None:
             return None
-        if self.attack_frame == ENEMY_ATTACK_FRAMES[0]:
+        if self.source_profile is None and self.attack_frame == ENEMY_ATTACK_FRAMES[0]:
             if self.kind == 2:
                 left, top, width, height = (-20, -round(self.h * 0.9), round(self.w * 0.6), round(self.h * 0.5))
             else:
@@ -512,6 +583,12 @@ class MigratedEnemy:
         if atk_boxes:
             box = atk_boxes.get(str(self.attack_frame))
             if box and len(box) == 4:
+                if self.source_profile is not None:
+                    instance = self.visual.meta.get("attack_instances", {}).get(str(self.attack_frame), 0)
+                    instance_key = (self.attack_serial, instance)
+                    if instance_key != self._attack_hit_instance:
+                        self.attack_did_hit = False
+                        self._attack_hit_instance = instance_key
                 bx, by, bw, bh = float(box[0]), float(box[1]), float(box[2]), float(box[3])
                 if self.facing > 0:
                     left = round(-bx - bw)
@@ -624,6 +701,21 @@ class MigratedEnemy:
         self.attack_cd = max(0.0, self.attack_cd - dt)
         for i in range(len(self.attack_cooldowns)):
             self.attack_cooldowns[i] = max(0.0, self.attack_cooldowns[i] - dt)
+        self.source_ai_clock += dt * self.logic_fps
+        ai_ticks = int(self.source_ai_clock + 1e-9)
+        self.source_ai_clock -= ai_ticks
+        if self.firebird_attack_time is not None:
+            previous_bird_time = self.firebird_attack_time
+            self.firebird_attack_time += dt
+            if previous_bird_time < 0.460 <= self.firebird_attack_time:
+                self.visible = self.state == "被打"
+            if self.firebird_attack_time >= 1.500:
+                self.hp = 0
+                self.is_dead = True
+                self.state = "死亡"
+                self.visual.play("死亡", force=True)
+                self.attack_frame = None
+                return
 
         # ----------------------------------------------------
         # 3. Active Attack Progression
@@ -631,7 +723,7 @@ class MigratedEnemy:
         if self.attack_frame is not None:
             act_name = self.state if self.state in self.visual.timeline else "攻击1"
             start_f, end_f, _ = self.visual.timeline.get(act_name, (ENEMY_ATTACK_FRAMES[0], ENEMY_ATTACK_FRAMES[1], False))
-            self.attack_elapsed_frames += dt * ANIMATION_FPS
+            self.attack_elapsed_frames += dt * self.logic_fps
             total_attack_frames = max(1, end_f - start_f + 1)
             if self.attack_elapsed_frames >= total_attack_frames:
                 self.attack_frame = None
@@ -643,7 +735,7 @@ class MigratedEnemy:
         # ----------------------------------------------------
         # 4. Knockback & Launch Physics (runPower)
         # ----------------------------------------------------
-        self.knockback_clock += dt * ANIMATION_FPS
+        self.knockback_clock += dt * self.logic_fps
         while self.knockback_clock >= 1 and self.knockback_index < len(self.knockback_steps):
             move_x, move_y = self.knockback_steps[self.knockback_index]
             _move_horizontal_with_walls(move_x * self.knockback_direction)
@@ -651,6 +743,9 @@ class MigratedEnemy:
             self.knockback_index += 1
             self.knockback_clock -= 1
             foot_x = self.x + self.w / 2.0
+            if self.is_flying:
+                self.airborne = False
+                continue
 
             # The original Enemy.MoveRun handles horizontal runPower with a
             # separate pixel loop.  A launch-free hit has runY == 0, so that
@@ -677,10 +772,15 @@ class MigratedEnemy:
         if self.knockback_index >= len(self.knockback_steps):
             self.horizontal_knockback_grounded = False
 
-        if self.airborne:
+        if self.is_flying:
+            self.airborne = False
+            self.vy = 0.0
+            self.current_platform = None
+            self.rect.y = round(self.y)
+        elif self.airborne:
             prev_bot = self.y + self.h
             self.y += self.vy * dt
-            self.vy += GRAVITY * dt
+            self.vy += self.gravity * dt
             curr_bot = self.y + self.h
             foot_x = self.x + self.w / 2.0
             landed = _get_landing_platform(foot_x, prev_bot, curr_bot, self.vy)
@@ -717,11 +817,25 @@ class MigratedEnemy:
 
             # Check attack triggers
             triggered_attack = False
-            for i, rng in enumerate(self.attack_ranges):
+            attack_candidates = list(range(len(self.attack_ranges)))
+            if self.source_profile is not None:
+                # Enemy.MoveData samples one attack index per source tick.
+                # Trying all attacks in fixed priority biases the boss away
+                # from its less frequent columns and fire-totem attack.
+                attack_candidates = [random.randrange(len(self.attack_ranges)) for _ in range(ai_ticks)]
+            for i in attack_candidates:
+                rng = self.attack_ranges[i]
                 is_ready = (self.attack_cd <= 0) or (i < len(self.attack_cooldowns) and self.attack_cooldowns[i] <= 0)
+                if self.source_profile is not None:
+                    is_ready = i < len(self.attack_cooldowns) and self.attack_cooldowns[i] <= 0
                 if is_ready and abs_dx <= rng["x"] and abs_dy <= rng["y"]:
                     # Launch attack
                     self.current_attack_index = i
+                    self.attack_serial += 1
+                    if self.source_profile is not None and i < len(self.attacks_data):
+                        self.attack_damage = int(self.attacks_data[i].get("hp", 0)) * float(self.source_profile.get("attack_factor", 1))
+                    if self.is_flying:
+                        self.firebird_attack_time = 0.0
                     interval = self.attack_intervals[i] if i < len(self.attack_intervals) else 1.25
                     if i < len(self.attack_cooldowns):
                         self.attack_cooldowns[i] = interval
@@ -748,7 +862,7 @@ class MigratedEnemy:
                 elif abs_dx > 46:
                     # Move toward player
                     self.x += self.facing * self.speed * dt
-                    for plat in platforms:
+                    for plat in ([] if self.is_flying else platforms):
                         foot_x = self.x + self.w / 2.0
                         plat_top = plat.surface_y(foot_x) if plat.covers_x(foot_x) else float(plat.rect.top)
                         if not plat.is_one_way and self.y + self.h > plat_top + 6:
@@ -773,7 +887,7 @@ class MigratedEnemy:
                     if self.state != "站立":
                         self.state = "站立"
                         self.visual.play("站立")
-            if not self.airborne:
+            if not self.airborne and not self.is_flying:
                 # A monster walking across a slope can change height by more
                 # than the old flat-ground tolerance in a single frame. Solid
                 # terrain is continuous, so snap directly to its surface;
@@ -801,6 +915,27 @@ class MigratedEnemy:
             if self.state != "被打":
                 self.state = "被打"
                 self.visual.play("被打")
+
+        if self.is_flying and self.state == "移动":
+            # EnemyHuoNiao.otherGoTo moves five source pixels each tick and
+            # changes amplitude at the bounds around root y=200.
+            self.flight_clock += dt * self.logic_fps
+            while self.flight_clock >= 1:
+                self.flight_clock -= 1
+                if self.flight_reroll:
+                    self.flight_range = random.uniform(50, 150)
+                    self.flight_reroll = False
+                if self.y + self.h < 200 + self.flight_range and self.flight_downward:
+                    self.y += 5
+                else:
+                    self.flight_downward = False
+                    self.flight_reroll = True
+                if self.y + self.h > 200 - self.flight_range and not self.flight_downward:
+                    self.y -= 5
+                else:
+                    self.flight_downward = True
+                    self.flight_reroll = True
+            self.rect.y = round(self.y)
 
         # Keep AI distance checks and attack hitboxes in sync with movement in
         # the same frame; previously rect.x lagged by one update tick.

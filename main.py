@@ -15,7 +15,11 @@ from hidpi import (
     scale_rect,
     scale_surface_cached,
 )
-from levels import ALL_STAGES, STAGE_SUBMAP_DOORS, STAGE_SUBMAPS, STAGES, TUTORIAL_STAGE
+from levels import (ALL_STAGES, STAGE_SUBMAP_DOORS, STAGE_SUBMAPS, STAGE_WAVE_COUNTS,
+                    STAGES, TUTORIAL_STAGE, VOLCANO_MAPS)
+from volcano_stage import VolcanoEncounter, sampled_ground_surface
+from volcano_projectiles import VolcanoProjectiles
+from volcano_hazards import VolcanoHazards
 from lobby import LobbyScene
 from hud_and_bag import InventoryBagModal, InventoryState, OriginalHUD, _safe_crisp_text
 from onboarding import (
@@ -28,6 +32,7 @@ from monster_system import (
     MonsterVisual,
     Platform,
     load_dummy_sprites,
+    source_enemy_damage,
 )
 from start_screen import STAGE_SIZE, StartScreen, _enable_windows_dpi_awareness
 from ui_hitbox import ContentHitbox
@@ -2413,6 +2418,10 @@ class Game:
         lvl = getattr(self, "current_level", 1)
         if lvl == 0:
             return getattr(self.lobby, "world_width", 2600) if hasattr(self, "lobby") and self.lobby else 2600
+        if lvl == 7:
+            info = VOLCANO_MAPS.get(str(self.get_active_sub_map(lvl)), {})
+            if info.get("size"):
+                return int(info["size"][0])
         bg = getattr(self, "bg_surfaces", {}).get(lvl)
         if bg is not None:
             return bg.get_width()
@@ -2423,18 +2432,21 @@ class Game:
     def get_active_sub_map(self, level=None) -> int:
         """Return the original SWF sub-map selected by the current wave.
 
-        Stage 1 has five sequential maps.  Stage 2 keeps the existing three
+        Stages 1 and 7 have five sequential maps.  Stage 2 keeps the existing three
         encounter groups for now, so its visuals remain mapped to maps 1, 3,
         and 5 until its five-group enemy schedule is ported.
         """
         if level is None:
             level = getattr(self, "current_level", 1)
         wave = max(1, int(getattr(self, "wave", 1)))
-        if level == 1:
+        if level in (1, 7):
             return min(5, wave)
         if level == 2:
             return {1: 1, 2: 3, 3: 5}.get(wave, 5)
         return 1
+
+    def get_stage_wave_count(self):
+        return STAGE_WAVE_COUNTS.get(getattr(self, "current_level", 1), 3)
 
     def get_stage_platforms(self, level=None):
         if level is None:
@@ -2443,6 +2455,18 @@ class Game:
             lobby_ground = getattr(self.lobby, "ground_y", LOBBY_GROUND_Y) if hasattr(self, "lobby") and self.lobby else LOBBY_GROUND_Y
             w_width = self.get_world_width() if hasattr(self, "get_world_width") else 2600
             return [Platform(pygame.Rect(0, lobby_ground, w_width, 120), is_one_way=False)]
+        if level == 7:
+            submap = self.get_active_sub_map(level)
+            cache = getattr(self, "_volcano_platforms", {})
+            if submap not in cache:
+                info = VOLCANO_MAPS.get(str(submap), {})
+                cache[submap] = [Platform(
+                    pygame.Rect(row["rect"]), is_one_way=row["is_one_way"],
+                    slope_points=row.get("slope_points"),
+                    surface_fn=sampled_ground_surface(row["slope_points"]),
+                ) for row in info.get("platforms", [])]
+                self._volcano_platforms = cache
+            return cache[submap]
         w_width = self.get_world_width() if hasattr(self, "get_world_width") else WORLD_WIDTH
         base = STAGE_PLATFORMS.get(level, [Platform(pygame.Rect(0, GROUND_Y, w_width, 120), is_one_way=False)])
         if level not in (1, 2) or not base:
@@ -2581,7 +2605,7 @@ class Game:
         if info is not None:
             return info
         w_width = self.get_world_width()
-        max_wave = 5 if lvl == 1 else 3
+        max_wave = self.get_stage_wave_count()
         is_final = getattr(self, "wave", 1) >= max_wave
         return ("回村" if is_final else "继续", (float(min(1480, w_width - 120)), float(GROUND_Y)))
 
@@ -2689,7 +2713,7 @@ class Game:
             p.attack_motion_index = 0
             p.attack_motion_clock = 0.0
 
-        max_wave = 5 if lvl == 1 else 3
+        max_wave = self.get_stage_wave_count()
         if getattr(self, "wave", 1) < max_wave:
             # Door "继续": advance to next sub-stage/wave and place player at left entrance
             # Advance first so the active sub-map and its collision surface
@@ -2709,6 +2733,7 @@ class Game:
                 )
                 if p.visual and getattr(p.visual, "available", False):
                     p.visual.play("站", loop=True, force=True)
+                p._reset_render_position()
             return True
 
         # Door "回村": open original WinShow settlement interface
@@ -2836,6 +2861,9 @@ class Game:
         if slot is not None:
             self.current_slot = slot
         self.current_level = 0
+        self.volcano_encounter = None
+        self.volcano_hazards = None
+        self.volcano_projectiles = None
         self.wave = 0
         self.wave_pause = 0.0
         self.enemies = []
@@ -2886,6 +2914,9 @@ class Game:
         self._ensure_ui_systems()
         self._set_bag_open(False)
         self.current_level = level
+        self.volcano_encounter = None
+        self.volcano_hazards = None
+        self.volcano_projectiles = None
         self.wave = 0
         self.wave_pause = 0.0
         self.enemies = []
@@ -2933,10 +2964,48 @@ class Game:
             self.lobby.apply_player_skills(self.player)
         self.current_weapon_hand = int(self.inventory.equipment.active_weapon_slot == 5)
         self.spawn_wave()
+        if level == 7:
+            self._place_player_at_stage_entrance()
+
+    def _place_player_at_stage_entrance(self):
+        player = self.player
+        player.x = 140.0
+        foot_x = player.x + player.rect.width / 2.0
+        player.y = self.get_stage_surface_y(foot_x) - player.rect.height
+        player.rect.topleft = round(player.x), round(player.y)
+        player.current_platform = next((platform for platform in self.get_stage_platforms()
+                                        if platform.covers_x(foot_x)
+                                        and abs(platform.surface_y(foot_x) - player.rect.bottom) <= 1), None)
+        player.on_ground = player.current_platform is not None
+        player._reset_render_position()
+
+    def _update_volcano_encounter(self, dt):
+        encounter = getattr(self, "volcano_encounter", None)
+        if encounter is None:
+            return
+        width = self.get_world_width()
+        camera = clamp(self.player.rect.centerx - WIDTH // 2, 0, max(0, width - WIDTH))
+        for spawn in encounter.advance(dt, self.enemies, camera, width):
+            profile = encounter.profiles[str(spawn.monster_id)]
+            enemy = Enemy(spawn.x, kind=2 if spawn.boss else 0,
+                          name=profile["name"], monster_id=spawn.monster_id,
+                          source_profile=profile, ground_y=spawn.y)
+            enemy.x = float(spawn.x - enemy.w / 2)
+            enemy.rect.x = round(enemy.x)
+            enemy.airborne = profile["gravity_per_tick"] > 0
+            self.enemies.append(enemy)
 
     def spawn_wave(self):
         self.wave += 1
         self.wave_banner_timer = 2.2
+        if getattr(self, "current_level", 1) == 7:
+            self.enemies = []
+            self.volcano_encounter = VolcanoEncounter(self.get_active_sub_map(),
+                                                       getattr(self, "current_difficulty", "普通"))
+            self.volcano_projectiles = VolcanoProjectiles()
+            self.volcano_hazards = VolcanoHazards()
+            self.wave_banner_text = f"火山的噩梦 · 第 {self.wave}/5 区域"
+            return
         if getattr(self, "current_level", 1) == 888:
             if self.wave == 1:
                 self.wave_banner_text = "【教学 1/4 · 基础攻击】按 [A] [D] 移动，按 [K] 跳跃，按 [J] 连续普攻！"
@@ -3305,10 +3374,16 @@ class Game:
         keys = pygame.key.get_pressed()
         platforms = self.get_stage_platforms()
         p.update(dt, keys, world_width=w_width, platforms=platforms)
+        if getattr(self, "current_level", 1) == 7:
+            self._update_volcano_encounter(dt)
         self.resolve_player_attack()
         for enemy in self.enemies:
             enemy.update(dt, p, platforms=platforms)
         self.resolve_enemy_attacks()
+        if getattr(self, "volcano_projectiles", None) is not None:
+            self._record_volcano_hits(self.volcano_projectiles.update(dt, p, self.enemies, platforms))
+        if getattr(self, "volcano_hazards", None) is not None:
+            self._record_volcano_hits(hit.damage for hit in self.volcano_hazards.update(dt, p, self.enemies))
         for bolt in self.bolts:
             bolt.update(dt)
             for enemy in self.enemies:
@@ -3343,13 +3418,17 @@ class Game:
                     p.max_hp += 12
                     p.hp = min(p.max_hp, p.hp + 25)
                     self.inventory.apply_equipment(p)
+        encounter = getattr(self, "volcano_encounter", None)
+        volcano_cleared = encounter.is_cleared(self.enemies) if encounter is not None else False
         # Retain dying enemies until death crumble animation completes
         self.enemies = [e for e in self.enemies if not getattr(e, "is_removed", False)]
         if p.hp <= 0:
             self.game_over = True
             self.game_state = "GAME_OVER"
+            return
         active_enemies = [e for e in self.enemies if e.hp > 0]
-        if not active_enemies:
+        area_cleared = volcano_cleared if encounter is not None else not active_enemies
+        if area_cleared:
             self.wave_pause += dt
             if getattr(self, "current_level", 1) == 888:
                 if self.wave >= 4:
@@ -3365,7 +3444,7 @@ class Game:
                 if not getattr(self, "door_active", False):
                     self.door_active = True
                     door_name, (door_x, _door_y) = self.get_current_door_info()
-                    max_wave = 5 if getattr(self, "current_level", 1) == 1 else 3
+                    max_wave = self.get_stage_wave_count()
                     if self.wave < max_wave:
                         self.wave_banner_text = f"【区域肃清】前往传送阵 (x={round(door_x)}) 按 [W] 进入下一区域！"
                         self.wave_banner_timer = 4.0
@@ -3407,6 +3486,11 @@ class Game:
             attack_box = enemy.attack_hitbox()
             if attack_box is not None:
                 regions.append(("敌人攻击", attack_box))
+        if getattr(self, "volcano_hazards", None) is not None:
+            regions.extend(("地面火焰", box) for box in self.volcano_hazards.hitboxes())
+        if getattr(self, "volcano_projectiles", None) is not None:
+            regions.extend(("火山投射物", box) for projectile in self.volcano_projectiles.items
+                           if (box := projectile.hitbox()) is not None)
         for plat in self.get_stage_platforms():
             label = "单向跳台" if plat.is_one_way else "地面地形"
             regions.append((label, plat.rect))
@@ -3694,6 +3778,14 @@ class Game:
         self.wave_banner_text = hint
         self.wave_banner_timer = max(float(getattr(self, "wave_banner_timer", 0.0)), 1.2)
 
+    def _record_volcano_hits(self, damage_events):
+        for damage in damage_events:
+            self.add_damage_popup(damage, self.player.rect.centerx,
+                                  self.player.rect.bottom, player_hit=True)
+            self.add_hit_burst(self.player.rect.centerx, self.player.rect.bottom)
+            self.stage_hits_taken = getattr(self, "stage_hits_taken", 0) + 1
+            self.combo_count = 0
+
     def resolve_enemy_attacks(self):
         player_hitbox = self.player.hitbox()
         for enemy in self.enemies:
@@ -3705,6 +3797,12 @@ class Game:
             ):
                 enemy.attack_did_hit = True
                 dmg = getattr(enemy, "attack_damage", (8 if enemy.kind == 0 else 13))
+                if getattr(enemy, "source_profile", None) is not None:
+                    attacks = enemy.attacks_data
+                    index = enemy.current_attack_index
+                    hit_count = attacks[index].get("hit_count", 1) if index < len(attacks) else 1
+                    dmg = source_enemy_damage(dmg, self.player, hit_count,
+                                              enemy.source_profile.get("magic_attack", 0))
                 prev_hp = self.player.hp
                 self.player.take_hit(dmg, enemy.rect.centerx)
                 if self.player.hp < prev_hp:
@@ -3722,6 +3820,13 @@ class Game:
         s = getattr(self, "render_scale", 1.0)
         lvl = getattr(self, "current_level", 1)
         sub_map = self.get_active_sub_map(lvl)
+        if lvl == 7:
+            info = VOLCANO_MAPS.get(str(sub_map), {})
+            if info.get("parallax") and info.get("scenery"):
+                self.screen.fill((0, 0, 0))
+                self._draw_volcano_layer(info["parallax"], camera * 0.5)
+                self._draw_volcano_layer(info["scenery"], camera)
+                return
         bg = getattr(self, "submap_surfaces", {}).get((lvl, sub_map))
         if bg is None:
             bg = getattr(self, "bg_surfaces", {}).get(lvl)
@@ -3773,9 +3878,24 @@ class Game:
                     max(2, round(2 * s)),
                 )
 
+    def _draw_volcano_layer(self, asset, camera):
+        cache = getattr(self, "_volcano_layers", {})
+        if asset not in cache:
+            cache[asset] = pygame.image.load(str(ROOT / "python_assets" / asset)).convert_alpha()
+            self._volcano_layers = cache
+        surface = cache[asset]
+        scale = getattr(self, "render_scale", 1.0)
+        if abs(scale - 1.0) >= 0.005:
+            surface = scale_surface_cached(surface, (round(surface.get_width() * scale),
+                                                    round(surface.get_height() * scale)), sharpen=0.0)
+        self.screen.blit(surface, (round(-camera * scale), 0))
+
     def draw_platforms(self, camera):
         s = getattr(self, "render_scale", 1.0)
         lvl = getattr(self, "current_level", 1)
+        if lvl == 7:
+            # The source map art already contains the volcanic rock shelves.
+            return
         for plat in self.get_stage_platforms():
             if not plat.is_one_way:
                 continue
@@ -4252,7 +4372,7 @@ class Game:
                     if lvl_cur == 888:
                         action_lbl = "按 [W] 传送回村"
                     else:
-                        max_wave = 5 if lvl_cur == 1 else 3
+                        max_wave = self.get_stage_wave_count()
                         if getattr(self, "wave", 1) < max_wave:
                             action_lbl = "按 [W] 进入下一区域"
                         else:
@@ -4267,7 +4387,7 @@ class Game:
                     self.screen.blit(door_txt, door_txt.get_rect(center=(phys_door.centerx, phys_door.top - round(18 * s))))
 
         for enemy in self.enemies:
-            if getattr(enemy, "is_removed", False):
+            if getattr(enemy, "is_removed", False) or not getattr(enemy, "visible", True):
                 continue
             x, y = round(enemy.rect.x - camera), enemy.rect.y
             dummy_id = None
@@ -4424,12 +4544,21 @@ class Game:
                     self.hud.draw_enemy_hp(self.screen, enemy, camera, y + 2, f20, render_scale=s)
 
         self.draw_player(p, camera)
+        if getattr(self, "volcano_projectiles", None) is not None:
+            self.volcano_projectiles.draw(self.screen, camera, s)
+        if getattr(self, "volcano_hazards", None) is not None:
+            self.volcano_hazards.draw(self.screen, camera, s)
         for bolt in self.bolts:
             rect = bolt.rect.move(-round(camera), 0)
             pygame.draw.ellipse(self.screen, (255, 209, 105), scale_rect(rect.inflate(12, 8), s))
             pygame.draw.ellipse(self.screen, (255, 248, 205), scale_rect(rect, s))
         self.draw_hitbox_debug(camera)
         self._draw_combat_effects(camera)
+
+        if getattr(self, "current_level", 1) == 7:
+            foreground = VOLCANO_MAPS.get(str(self.get_active_sub_map()), {}).get("foreground")
+            if foreground:
+                self._draw_volcano_layer(foreground, camera)
 
         if getattr(self, "shake_timer", 0.0) > 0 and getattr(self, "shake_intensity", 0) > 0:
             shake_y = -self.shake_intensity if (int(self.shake_timer * 30) % 2 == 0) else self.shake_intensity
@@ -4471,8 +4600,8 @@ class Game:
             score_surf = f20.render(f"得分 {p.score}", True, (235, 224, 196))
             self.screen.blit(score_surf, (sw_phys - score_surf.get_width() - round(14 * s), round(46 * s)))
         else:
-            max_wave = 5 if lvl == 1 else 3
-            lvl_txt = f"关卡 {lvl}/2 · 第 {self.wave}/{max_wave} 小关"
+            max_wave = self.get_stage_wave_count()
+            lvl_txt = f"第 {lvl} 关 · 第 {self.wave}/{max_wave} 小关"
             lvl_surf = f20.render(lvl_txt, True, (255, 235, 150))
             self.screen.blit(lvl_surf, (sw_phys - lvl_surf.get_width() - round(14 * s), round(46 * s)))
             score_surf = f20.render(f"得分 {p.score}", True, (235, 224, 196))
