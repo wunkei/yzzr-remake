@@ -73,6 +73,47 @@ class EnemyLootIntegrationTests(unittest.TestCase):
         self.assertEqual(game.world_loot.items[0].payload["rolled_stats"], self.gear["rolled_stats"])
         self.assertEqual(game.inventory.loot_records, {})
 
+    def test_level_up_refills_health_and_mana_including_equipment_bonuses(self):
+        game = self.game
+        player, enemy = game.player, game.enemies[0]
+        xp_gain = get_enemy_loot_profile(enemy.monster_id, "普通")["experience"]
+        player.xp = player.level * 100 - xp_gain
+        player.hp, player.mp = 1, 0
+        max_hp, max_mp = player.max_hp, player.max_mp
+        self.assertGreater(player.equipment_bonuses["hp"], 0)
+        self.assertGreater(player.equipment_bonuses["mp"], 0)
+        with patch("main.roll_enemy_loot", return_value=[]):
+            game._award_enemy_defeat(enemy)
+        self.assertEqual((player.level, player.xp), (2, 0))
+        self.assertEqual((player.max_hp, player.max_mp), (max_hp + 12, max_mp))
+        self.assertEqual((player.hp, player.mp), (player.max_hp, player.max_mp))
+        # A defeated enemy cannot refill the player again on later frames.
+        player.hp, player.mp = 1, 0
+        game._award_enemy_defeat(enemy)
+        self.assertEqual((player.hp, player.mp), (1, 0))
+
+    def test_multiple_level_ups_refill_to_the_final_stat_caps(self):
+        game = self.game
+        player = game.player
+        player.hp, player.mp = 1, 0
+        max_hp = player.max_hp
+        with patch("main.get_enemy_loot_profile", return_value={"experience": 650, "money": 0}), \
+                patch("main.roll_enemy_loot", return_value=[]):
+            game._award_enemy_defeat(game.enemies[0])
+        self.assertEqual((player.level, player.xp), (4, 50))
+        self.assertEqual(player.max_hp, max_hp + 36)
+        self.assertEqual((player.hp, player.mp), (player.max_hp, player.max_mp))
+
+    def test_kill_without_level_up_does_not_refill_health_or_mana(self):
+        game = self.game
+        player = game.player
+        player.hp, player.mp = 1, 0
+        with patch("main.roll_enemy_loot", return_value=[]):
+            game._award_enemy_defeat(game.enemies[0])
+        self.assertEqual(player.level, 1)
+        self.assertEqual(player.hp, 1)
+        self.assertEqual(player.mp, 5)  # Existing per-kill mana recovery only.
+
     def test_held_down_picks_up_and_equips_independent_source_rolls(self):
         game = self.game
         game.enemies = []

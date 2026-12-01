@@ -3542,8 +3542,10 @@ class Game:
             p.xp -= p.level * 100
             p.level += 1
             p.max_hp += 12
-            p.hp = min(p.max_hp, p.hp + 25)
             self.inventory.apply_equipment(p)
+            # Player.LevelUP_X refills both resources after reloading stats.
+            p.hp = p.max_hp
+            p.mp = p.max_mp
 
     def update(self, dt):
         self._ensure_ui_systems()
