@@ -30,6 +30,9 @@ class OriginalTownInterface:
         self.pressed_button: str | None = None
         self.tip_elapsed = 0.0
         self.tip_index: int | None = None
+        self._ticker_cache_key: tuple | None = None
+        self._ticker_text: pygame.Surface | None = None
+        self._ticker_stroke: pygame.Surface | None = None
         for name, info in self.manifest["buttons"].items():
             for path in info["states"].values():
                 self._image(path)
@@ -81,12 +84,22 @@ class OriginalTownInterface:
             font = get_scaled_cjk_font(field.get("font_size", 12), ui_scale)
             message = (messages[self.tip_index] if self.tip_index is not None
                        else field.get("default_text", messages[0]))
-            text = font.render(message, True, field.get("color", (255, 255, 255)))
+            color = field.get("color", (255, 255, 255))
+            glow = field.get("glow", {}).get("color", (0, 51, 102))
+            cache_key = (message, font, ui_scale, tuple(pygame.Color(color)),
+                         tuple(pygame.Color(glow)), font.get_bold(), font.get_italic(),
+                         font.get_underline(), font.get_strikethrough())
+            if cache_key != self._ticker_cache_key:
+                # Retain only the current message. Keep the separate surfaces
+                # so the original outline blits and alpha blending stay exact.
+                self._ticker_text = font.render(message, True, color)
+                self._ticker_stroke = font.render(message, True, glow)
+                self._ticker_cache_key = cache_key
+            text = self._ticker_text
+            stroke = self._ticker_stroke
             old_clip = surface.get_clip()
             surface.set_clip(old_clip.clip(rect))
             position = text.get_rect(midtop=(rect.centerx, rect.top + round(2 * ui_scale)))
-            glow = field.get("glow", {}).get("color", (0, 51, 102))
-            stroke = font.render(message, True, glow)
             step = max(1, round(ui_scale))
             for dx, dy in ((-step, 0), (step, 0), (0, -step), (0, step)):
                 surface.blit(stroke, position.move(dx, dy))

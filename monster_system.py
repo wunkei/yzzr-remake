@@ -14,6 +14,7 @@ import math
 import random
 from pathlib import Path
 from typing import Any, Callable
+from weakref import WeakKeyDictionary
 
 import pygame
 
@@ -195,6 +196,9 @@ def original_run_power_steps(
 # Sprite Animation Cache for Dummies (DefineSprite_72, 64, 70, 78 from Enemy888)
 # ---------------------------------------------------------------------------
 _SPRITES_CACHE: dict[Any, dict[int, pygame.Surface]] = {}
+# Source identity keeps replaced/reloaded sprite sets separate. Weak keys let
+# discarded source frames go without retaining another copy of their artwork.
+_FLIPPED_SPRITES_CACHE: WeakKeyDictionary[pygame.Surface, pygame.Surface] = WeakKeyDictionary()
 
 DUMMY_TIMELINE = {
     "站立": (1, 18, True),    # start_frame, end_frame, loop
@@ -257,9 +261,12 @@ def load_enemy_sprites(key: Any) -> dict[int, pygame.Surface]:
                     if abs(scale - 1.0) > 0.01:
                         dw = round(surf.get_width() * scale)
                         dh = round(surf.get_height() * scale)
-                        frames[frame_idx] = pygame.transform.smoothscale(surf, (dw, dh))
-                    else:
-                        frames[frame_idx] = surf
+                        surf = pygame.transform.smoothscale(surf, (dw, dh))
+                    # Match the display once instead of converting PNG pixel
+                    # channels on every blit. Asset-only callers need no window.
+                    if pygame.display.get_surface() is not None:
+                        surf = surf.convert_alpha()
+                    frames[frame_idx] = surf
                 except Exception:
                     pass
     _SPRITES_CACHE[key] = frames
@@ -352,15 +359,17 @@ class MonsterVisual:
         return -dw // 2, -dh
 
     def get_surface(self, facing: int) -> pygame.Surface | None:
-        if not self.sprites or self.current_frame not in self.sprites:
+        source = self.sprites.get(self.current_frame)
+        if source is None:
             return None
         if facing > 0:
-            flipped = self.flipped_sprites.get(self.current_frame)
+            flipped = _FLIPPED_SPRITES_CACHE.get(source)
             if flipped is None:
-                flipped = pygame.transform.flip(self.sprites[self.current_frame], True, False)
-                self.flipped_sprites[self.current_frame] = flipped
+                flipped = pygame.transform.flip(source, True, False)
+                _FLIPPED_SPRITES_CACHE[source] = flipped
+            self.flipped_sprites[self.current_frame] = flipped
             return flipped
-        return self.sprites[self.current_frame]
+        return source
 
 
 # ---------------------------------------------------------------------------

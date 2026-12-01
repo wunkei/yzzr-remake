@@ -754,6 +754,15 @@ class InventoryState:
         weapon = ITEM_CATALOG.get(self.equipment.active_weapon_id)
         weapon_index = weapon.weapon_index if weapon else None
         costume_index = 1 if self.equipment.equipped_slots.get("fashion") == "armor_s4" else 0
+        if hasattr(visual, "protect_equipped_combos"):
+            equipped_weapons = (
+                ITEM_CATALOG.get(self.equipment.equipped_slots.get(slot))
+                for slot in ("weapon", "weapon_secondary")
+            )
+            visual.protect_equipped_combos(
+                costume_index,
+                [item.weapon_index for item in equipped_weapons if item is not None],
+            )
         visual.armor_visible = self.equipment.equipped_slots.get("armor") is not None
         if weapon_index is not None and getattr(visual, "weapon_index", None) != weapon_index:
             if hasattr(visual, "_load_weapon") and (not getattr(visual, "use_cache", False) or getattr(visual, "_original_layers_loaded", False)):

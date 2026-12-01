@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import os
 import sys
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from pathlib import Path
-from typing import Sequence
+from typing import Generic, Sequence, TypeVar
 
 import numpy as np
 import pygame
@@ -122,16 +124,105 @@ def upscale_surface_crisp(
     return result_rgb.convert() if has_display else result_rgb
 
 
-# Global bounded cache for crisp-scaled surfaces: key -> (source_ref, scaled_surface)
-_CRISP_SURFACE_CACHE: dict[tuple[int, tuple[int, int], int, bool], tuple[pygame.Surface, pygame.Surface]] = {}
-_MAX_CRISP_CACHE_ENTRIES = 2400
+CacheKey = TypeVar("CacheKey")
+CacheValue = TypeVar("CacheValue")
 
-# Pixel-art character frames are already rasterized by the original SWF
-# renderer.  Resampling those frames with Lanczos introduces blended edge
-# colours and makes the sprite look soft at 125%/150% DPI.  Keep a separate
-# nearest-neighbour cache for sprites that must preserve the original pixels.
-_NEAREST_SURFACE_CACHE: dict[tuple[int, tuple[int, int], bool], tuple[pygame.Surface, pygame.Surface]] = {}
-_MAX_NEAREST_CACHE_ENTRIES = 2400
+
+class ByteLRUCache(MutableMapping[CacheKey, CacheValue], Generic[CacheKey, CacheValue]):
+    """Keep recently used values within both a byte budget and an entry limit.
+
+    Oversized values can still be used by the caller but are never retained.
+    They do not evict unrelated hot entries. Iterating items/values does not
+    count as a use, allowing accounting and disposal without changing order.
+    """
+
+    def __init__(self, max_bytes: int, max_entries: int,
+                 size_of: Callable[[CacheValue], int], *,
+                 on_discard: Callable[[CacheKey, CacheValue], None] | None = None):
+        self.max_bytes = max(0, int(max_bytes))
+        self.max_entries = max(0, int(max_entries))
+        self.size_of = size_of
+        self.on_discard = on_discard
+        self._entries: OrderedDict[CacheKey, tuple[CacheValue, int]] = OrderedDict()
+        self.current_bytes = 0
+
+    def __getitem__(self, key: CacheKey) -> CacheValue:
+        value, _ = self._entries[key]
+        self._entries.move_to_end(key)
+        return value
+
+    def __setitem__(self, key: CacheKey, value: CacheValue) -> None:
+        size = max(0, int(self.size_of(value)))
+        if key in self._entries:
+            del self[key]
+        if self.max_entries == 0 or size > self.max_bytes:
+            return
+        while self._entries and (len(self._entries) >= self.max_entries
+                                 or self.current_bytes + size > self.max_bytes):
+            del self[next(iter(self._entries))]
+        self._entries[key] = value, size
+        self.current_bytes += size
+
+    def __delitem__(self, key: CacheKey) -> None:
+        value, size = self._entries.pop(key)
+        self.current_bytes -= size
+        if self.on_discard is not None:
+            self.on_discard(key, value)
+
+    def __iter__(self) -> Iterator[CacheKey]:
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._entries
+
+    def items(self):
+        return ((key, value) for key, (value, _) in self._entries.items())
+
+    def values(self):
+        return (value for value, _ in self._entries.values())
+
+    def clear(self) -> None:
+        old_entries = self._entries
+        self._entries = OrderedDict()
+        self.current_bytes = 0
+        if self.on_discard is not None:
+            for key, (value, _) in old_entries.items():
+                self.on_discard(key, value)
+
+
+def surface_storage_bytes(surface: pygame.Surface) -> int:
+    """Bytes of pixel storage retained by a surface, including a parent sheet."""
+    parent = surface.get_abs_parent()
+    return parent.get_pitch() * parent.get_height()
+
+
+def _scaled_entry_bytes(entry: tuple[pygame.Surface, pygame.Surface]) -> int:
+    # Count both references, conservatively charging a source again if several
+    # sizes share it. Subsurfaces retain their entire parent allocation.
+    source, scaled = (surface.get_abs_parent() for surface in entry)
+    return surface_storage_bytes(source) + (surface_storage_bytes(scaled) if scaled is not source else 0)
+
+
+# High/low quality share one budget, so quality or window changes cannot
+# accumulate independent full-size banks. Native-size unflipped draws bypass it.
+_SCALED_SURFACE_CACHE = ByteLRUCache(256 * 1024 * 1024, 2400, _scaled_entry_bytes)
+
+
+def discard_scaled_surfaces(surfaces: Iterable[pygame.Surface]) -> int:
+    """Drop derived images that retain any of the discarded source surfaces.
+
+    Passing an entire parent sheet also discards derivatives of its children.
+    Passing one child does not invalidate the other children of that sheet.
+    """
+    identities = {id(surface) for surface in surfaces}
+    doomed = [key for key, (source, _) in _SCALED_SURFACE_CACHE.items()
+              if id(source) in identities or id(source.get_abs_parent()) in identities]
+    for key in doomed:
+        del _SCALED_SURFACE_CACHE[key]
+    return len(doomed)
 
 
 def scale_surface_nearest_cached(
@@ -144,16 +235,13 @@ def scale_surface_nearest_cached(
     tw, th = max(1, int(size[0])), max(1, int(size[1]))
     if surf.get_size() == (tw, th) and not flip_x:
         return surf
-    key = (id(surf), (tw, th), bool(flip_x))
-    entry = _NEAREST_SURFACE_CACHE.get(key)
+    key = ("nearest", id(surf), (tw, th), bool(flip_x))
+    entry = _SCALED_SURFACE_CACHE.get(key)
     if entry is not None and entry[0] is surf:
         return entry[1]
-    if len(_NEAREST_SURFACE_CACHE) >= _MAX_NEAREST_CACHE_ENTRIES:
-        for k in list(_NEAREST_SURFACE_CACHE.keys())[: _MAX_NEAREST_CACHE_ENTRIES // 4]:
-            _NEAREST_SURFACE_CACHE.pop(k, None)
     src = pygame.transform.flip(surf, True, False) if flip_x else surf
     scaled = src if src.get_size() == (tw, th) else pygame.transform.scale(src, (tw, th))
-    _NEAREST_SURFACE_CACHE[key] = (surf, scaled)
+    _SCALED_SURFACE_CACHE[key] = (surf, scaled)
     return scaled
 
 
@@ -170,17 +258,13 @@ def scale_surface_cached(
     tw, th = max(1, int(size[0])), max(1, int(size[1]))
     if surf.get_size() == (tw, th) and not flip_x:
         return surf
-    key = (id(surf), (tw, th), int(round(sharpen * 100)), bool(flip_x))
-    entry = _CRISP_SURFACE_CACHE.get(key)
+    key = ("crisp", id(surf), (tw, th), int(round(sharpen * 100)), bool(flip_x))
+    entry = _SCALED_SURFACE_CACHE.get(key)
     if entry is not None and entry[0] is surf:
         return entry[1]
-    if len(_CRISP_SURFACE_CACHE) >= _MAX_CRISP_CACHE_ENTRIES:
-        # Evict oldest quarter to bound memory during multiple scale switches
-        for k in list(_CRISP_SURFACE_CACHE.keys())[: _MAX_CRISP_CACHE_ENTRIES // 4]:
-            _CRISP_SURFACE_CACHE.pop(k, None)
     src = pygame.transform.flip(surf, True, False) if flip_x else surf
     scaled = src if src.get_size() == (tw, th) else upscale_surface_crisp(src, (tw, th), sharpen=sharpen)
-    _CRISP_SURFACE_CACHE[key] = (surf, scaled)
+    _SCALED_SURFACE_CACHE[key] = (surf, scaled)
     return scaled
 
 

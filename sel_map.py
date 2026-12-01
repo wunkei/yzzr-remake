@@ -7,7 +7,7 @@ from typing import Any
 
 import pygame
 
-from hidpi import get_scaled_cjk_font, upscale_surface_crisp
+from hidpi import ByteLRUCache, get_scaled_cjk_font, surface_storage_bytes, upscale_surface_crisp
 from ui_hitbox import ContentHitbox
 from stage_progression import StageProgression
 from loading_progress import loading_checkpoint
@@ -118,8 +118,19 @@ class _SelMapAssetBank:
         self.loaded = False
         self.manifest: dict[str, Any] = {}
         self.surfaces: dict[str, pygame.Surface] = {}
-        self.scaled_cache: dict[tuple[str, tuple[int, int]], pygame.Surface] = {}
-        self.mask_cache: dict[tuple[str, tuple[int, int]], pygame.mask.Mask] = {}
+        self.mask_cache = ByteLRUCache(4 * 1024 * 1024, 1024, self._mask_bytes)
+        self.scaled_cache = ByteLRUCache(64 * 1024 * 1024, 1024, surface_storage_bytes,
+                                        on_discard=self._discard_scaled_masks)
+
+    @staticmethod
+    def _mask_bytes(mask: pygame.mask.Mask) -> int:
+        width, height = mask.get_size()
+        # Conservative 64-bit row alignment also covers 32-bit SDL builds.
+        return ((width + 63) // 64) * 8 * height + 64
+
+    def _discard_scaled_masks(self, key, _surface) -> None:
+        for mask_key in [mask_key for mask_key in self.mask_cache if mask_key[:2] == key]:
+            del self.mask_cache[mask_key]
 
     def ensure_loaded(self) -> None:
         if self.loaded:
@@ -200,9 +211,10 @@ class _SelMapAssetBank:
         return cached
 
     def get_mask(self, key: str, size: tuple[int, int], threshold: int = 20) -> pygame.mask.Mask | None:
-        ck = (key, (max(1, size[0]), max(1, size[1])))
+        ck = (key, (max(1, size[0]), max(1, size[1])), threshold)
         cached = self.mask_cache.get(ck)
         if cached is not None:
+            self.scaled_cache.get(ck[:2])  # Keep a hit-test's paired image hot.
             return cached
         scaled = self.get_scaled(key, ck[1])
         if scaled is None:

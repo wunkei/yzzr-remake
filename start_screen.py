@@ -188,6 +188,16 @@ class StartScreen:
         self.fonts = {size: get_scaled_cjk_font(size, scale) for size in (11, 12, 13, 14)}
         self._base_frame_cache.clear()
 
+    def release_animation_cache(self) -> None:
+        """Release title-only animation pixels when gameplay takes over.
+
+        Buttons, save labels and timeline position remain ready for a return
+        to the menu. The next draw lazily decodes its current background frame.
+        """
+        self._base_frame_cache.clear()
+        self._sprite_frames.clear()
+        self._current_sprite_frames.clear()
+
     @staticmethod
     def _normalize_save_entries(entries: Sequence[str] | None) -> tuple[str, ...]:
         values = list(entries or ())[:8]

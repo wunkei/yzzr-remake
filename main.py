@@ -12,11 +12,14 @@ from pathlib import Path
 import pygame
 
 from hidpi import (
+    discard_scaled_surfaces,
+    ByteLRUCache,
     get_scaled_cjk_font,
     scale_point,
     scale_rect,
     scale_surface_cached,
     set_render_quality,
+    surface_storage_bytes,
 )
 from system_menu import OriginalSystemMenu, DEFAULT_KEYS
 from save_state import save_game, load_game, slot_labels, SaveStateError
@@ -638,6 +641,9 @@ class OriginalCharacterVisual:
     CHARACTER_CACHE_MANIFEST = CHARACTER_CACHE_DIR / "manifest.json"
     # Version 4 uses native vector heads and precomputed per-frame shadows.
     CHARACTER_CACHE_VERSION = 4
+    # Equipped main/offhand combinations stay hot. Only decoded composites
+    # for other equipment share this budget; active equipment is additional.
+    INACTIVE_COMBO_CACHE_BYTES = 32 * 1024 * 1024
     COSTUME_KEYS = ("default", "s4")
     WEAPON_KEYS = ("gold9", "gold11", "blue1", "blue4", "rose")
     # Player.as calls SkinPlay("技能2") on the same skin_W child that is
@@ -682,6 +688,9 @@ class OriginalCharacterVisual:
         self.weapon_hitbox_data = {}
         self.use_cache = False
         self._cached_combos = {}
+        self._combo_cache_bytes = {}
+        self._protected_combo_keys = set()
+        self._active_combo_key = None
         self._weapon_layer_cache = {}
         self._weapon_timeline = None
         self._active_combo_frames = None
@@ -741,6 +750,7 @@ class OriginalCharacterVisual:
         if combo_key not in self._cached_combos:
             combo_dir = self.CHARACTER_CACHE_DIR / combo_key
             info_dict = self._cache_manifest.get("combinations", {}).get(combo_key, {})
+            combo_sizes = self._combo_cache_bytes
             def load_frame(index):
                 f_num = index + 1
                 meta = info_dict.get(str(f_num), {})
@@ -753,10 +763,44 @@ class OriginalCharacterVisual:
                     surf_right = pygame.transform.flip(surf_left, True, False)
                     ox, oy = meta["offset"]
                     ox_right = -ox - w
+                    combo_sizes[combo_key] += (
+                        surface_storage_bytes(surf_left) + surface_storage_bytes(surf_right)
+                    )
                     return ((surf_left, ox, oy), (surf_right, ox_right, oy))
                 return None
             self._cached_combos[combo_key] = LazyFrames(self.FRAME_COUNT, load_frame)
+            self._combo_cache_bytes[combo_key] = 0
+        # Dict insertion order records selection recency without touching any
+        # unvisited animation frames or changing either weapon's playback.
+        frames = self._cached_combos.pop(combo_key)
+        self._cached_combos[combo_key] = frames
+        self._active_combo_key = combo_key
         self._active_combo_frames = self._cached_combos[combo_key]
+        self._trim_combo_cache()
+
+    def protect_equipped_combos(self, costume_index, weapon_indices):
+        """Keep the two equipped weapons resident, without loading their art."""
+        self._protected_combo_keys = {
+            f"{self.COSTUME_KEYS[costume_index]}_{self.WEAPON_KEYS[index]}"
+            for index in weapon_indices if index is not None
+        }
+        self._trim_combo_cache()
+
+    def _trim_combo_cache(self):
+        protected = self._protected_combo_keys | {self._active_combo_key}
+        inactive_bytes = sum(size for key, size in self._combo_cache_bytes.items()
+                             if key not in protected)
+        for key, frames in self._cached_combos.items():
+            if inactive_bytes <= self.INACTIVE_COMBO_CACHE_BYTES:
+                break
+            if key in protected or not self._combo_cache_bytes.get(key):
+                continue
+            surfaces = [variant[0] for entry in frames.loaded_values() if entry is not None
+                        for variant in entry]
+            discard_scaled_surfaces(surfaces)
+            frames.clear()
+            inactive_bytes -= self._combo_cache_bytes[key]
+            self._combo_cache_bytes[key] = 0
 
     def _load_original_frames(self):
         if not self.TIMELINE_FILE.exists() or not self.SPRITE_DIR.is_dir():
@@ -2242,6 +2286,23 @@ _STAGE_SUBMAP_CACHE = {}
 _DOOR_FRAMES_CACHE = []
 _DUMMY_FRAMES_CACHE = {}
 _SETTLEMENT_ASSETS_CACHE: dict[str, pygame.Surface] = {}
+_ENEMY_FLASH_CACHE = ByteLRUCache(
+    16 * 1024 * 1024, 128,
+    lambda entry: surface_storage_bytes(entry[0]) + surface_storage_bytes(entry[1]),
+)
+
+
+def enemy_flash_surface(surface: pygame.Surface) -> pygame.Surface:
+    """Reuse the original white hit silhouette for an unchanged rendered frame."""
+    key = id(surface)
+    entry = _ENEMY_FLASH_CACHE.get(key)
+    if entry is not None and entry[0] is surface:
+        return entry[1]
+    silhouette = pygame.mask.from_surface(surface).to_surface(
+        setcolor=(255, 255, 255, 210), unsetcolor=(0, 0, 0, 0),
+    )
+    _ENEMY_FLASH_CACHE[key] = (surface, silhouette)
+    return silhouette
 
 
 class Game:
@@ -2871,6 +2932,7 @@ class Game:
                     self.start_screen.panel = 'load'
 
     def start_new_game_onboarding(self, slot=1, target_level=1):
+        self._release_title_animation()
         self._ensure_ui_systems()
         self.inventory.reset()
         self.inventory.sync_to_lobby(getattr(self, "lobby", None))
@@ -2907,7 +2969,19 @@ class Game:
         )
 
     def _on_weapon_select_back(self):
-        self.game_state = "START_SCREEN"
+        self._return_to_title()
+
+    def _release_title_animation(self):
+        title = getattr(self, "start_screen", None)
+        if title is not None:
+            title.release_animation_cache()
+
+    def _return_to_title(self):
+        def restore_title():
+            self.game_state = "START_SCREEN"
+        # Rebuild the first menu frame under the existing loading screen;
+        # loading time must not advance movement or cooldown timers.
+        self._load_scene(restore_title, "START_SCREEN")
 
     def _apply_onboarding_weapon(self, use_secondary=False):
         # The tutorial's profession selection is retained for its save label.
@@ -2947,6 +3021,7 @@ class Game:
         return self._load_scene(self._enter_lobby, "LOBBY", slot=slot)
 
     def _enter_lobby(self, slot=None):
+        self._release_title_animation()
         self._ensure_ui_systems()
         self.world_loot.clear()
         self.system_menu.close()
@@ -3006,6 +3081,7 @@ class Game:
         return self._load_scene(self._reset, "PLAYING", level=level, full=full)
 
     def _reset(self, level=1, full=False):
+        self._release_title_animation()
         self._ensure_ui_systems()
         self.world_loot.clear()
         self._set_bag_open(False)
@@ -3508,7 +3584,7 @@ class Game:
             elif key in (pygame.K_t, pygame.K_w, pygame.K_UP, pygame.K_SPACE, pygame.K_RETURN):
                 self.enter_lobby()
             elif key == pygame.K_ESCAPE:
-                self.game_state = "START_SCREEN"
+                self._return_to_title()
             return
 
         if current_state == "GAME_OVER":
@@ -3518,7 +3594,7 @@ class Game:
             elif key in (pygame.K_t, pygame.K_w, pygame.K_UP, pygame.K_SPACE, pygame.K_RETURN):
                 self.enter_lobby()
             elif key == pygame.K_ESCAPE:
-                self.game_state = "START_SCREEN"
+                self._return_to_title()
             return
 
         if current_state == "PLAYING":
@@ -4706,9 +4782,8 @@ class Game:
                 self.screen.blit(draw_en, phys_en.topleft)
 
                 if enemy.flash > 0:
-                    mask = pygame.mask.from_surface(draw_en)
-                    sil = mask.to_surface(setcolor=(255, 255, 255, 210), unsetcolor=(0, 0, 0, 0))
-                    self.screen.blit(sil, phys_en.topleft, special_flags=pygame.BLEND_RGBA_ADD)
+                    self.screen.blit(enemy_flash_surface(draw_en), phys_en.topleft,
+                                     special_flags=pygame.BLEND_RGBA_ADD)
 
                 if not getattr(enemy, "is_dead", False):
                     self._ensure_ui_systems()

@@ -157,6 +157,13 @@ class LobbyScene:
         # Hitboxes for UI click handling
         self.hitboxes: dict[str, pygame.Rect] = {}
         self.mouse_pos: tuple[int, int] = (0, 0)
+        # Keep only the current viewport and NPC panel, including its logical
+        # hitboxes: draw() clears the public hitbox map on every frame.
+        self._modal_dim_surface: pygame.Surface | None = None
+        self._modal_source_surface: pygame.Surface | None = None
+        self._modal_cache_surface: pygame.Surface | None = None
+        self._modal_cache_key: tuple | None = None
+        self._modal_cache_hitboxes: dict[str, pygame.Rect] = {}
 
         # Fonts
         self.fonts: dict[int, pygame.font.Font] = {}
@@ -728,20 +735,67 @@ class LobbyScene:
             if k.startswith("npc_"):
                 self.hitboxes.pop(k, None)
 
-        dim_surf = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
-        dim_surf.fill((0, 0, 0, 180))
-        surface.blit(dim_surf, (0, 0))
+        size = surface.get_size()
+        if self._modal_dim_surface is None or self._modal_dim_surface.get_size() != size:
+            self._modal_dim_surface = pygame.Surface(size, pygame.SRCALPHA)
+            self._modal_dim_surface.fill((0, 0, 0, 180))
+        surface.blit(self._modal_dim_surface, (0, 0))
 
         if self.active_modal == "sel_map":
             self._draw_sel_map_modal(surface, s)
             return
 
-        # Render town NPC dialog modals at native HiDPI if s != 1.0
-        if abs(s - 1.0) < 0.005:
-            target = surface
-        else:
-            target = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        native = abs(s - 1.0) < 0.005
+        state = (size, native, self._npc_modal_state())
+        cache_key = (state, self._npc_modal_hover_state())
+        if cache_key != self._modal_cache_key:
+            source_size = size if native else (WIDTH, HEIGHT)
+            if self._modal_source_surface is None or self._modal_source_surface.get_size() != source_size:
+                self._modal_source_surface = pygame.Surface(source_size, pygame.SRCALPHA)
+            target = self._modal_source_surface
+            target.fill((0, 0, 0, 0))
+            # Panel drawing produces its own hitboxes even on a frame whose
+            # world hitboxes have already been populated. Do not cache those.
+            frame_hitboxes = self.hitboxes
+            self.hitboxes = {}
+            try:
+                self._draw_npc_modal(target)
+                panel_hitboxes = self.hitboxes
+            finally:
+                self.hitboxes = frame_hitboxes
+            # Native panels retain opaque backgrounds and original text
+            # blending; larger viewports use the original scaling operation.
+            self._modal_cache_surface = target if native else pygame.transform.smoothscale(target, size)
+            self._modal_cache_hitboxes = panel_hitboxes
+            self._modal_cache_key = (state, self._npc_modal_hover_state())
+        surface.blit(self._modal_cache_surface, (0, 0))
+        self.hitboxes.update(self._modal_cache_hitboxes)
 
+    def _npc_modal_state(self) -> tuple:
+        """Values rendered by the current panel, excluding pointer position."""
+        if self.active_modal == "potion":
+            values = (self.gold, self.potions["hp"], self.potions["mp"])
+        elif self.active_modal == "skill":
+            values = (self.gold, self.skills["whirlwind"], self.skills["thrust"],
+                      self.double_jump_unlocked)
+        elif self.active_modal == "storage":
+            values = tuple(self.storage_items[:6])
+        elif self.active_modal == "chief":
+            values = (self.chief_gift_claimed,)
+        else:
+            values = ()
+        fonts = tuple((size, font, font.get_bold(), font.get_italic(),
+                       font.get_underline(), font.get_strikethrough())
+                      for size, font in self.fonts.items())
+        return self.active_modal, values, fonts
+
+    def _npc_modal_hover_state(self) -> tuple[str, ...]:
+        # The existing panel visuals use rectangular hover tests, even where
+        # click hitboxes have rounded corners. Keep those two rules intact.
+        return tuple(name for name, hitbox in self._modal_cache_hitboxes.items()
+                     if pygame.Rect(hitbox).collidepoint(self.mouse_pos))
+
+    def _draw_npc_modal(self, target: pygame.Surface) -> None:
         if self.active_modal == "potion":
             self._draw_potion_modal(target)
         elif self.active_modal == "skill":
@@ -756,9 +810,6 @@ class LobbyScene:
             self._draw_equip_modal(target)
         elif self.active_modal == "explorer":
             self._draw_explorer_modal(target)
-
-        if target is not surface:
-            surface.blit(pygame.transform.smoothscale(target, surface.get_size()), (0, 0))
 
     def _draw_sel_map_modal(self, surface: pygame.Surface, s: float = 1.0) -> None:
         if abs(s - 1.0) < 0.005:

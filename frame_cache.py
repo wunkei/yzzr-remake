@@ -32,6 +32,14 @@ class LazyFrames(Sequence[Frame], Generic[Frame]):
         """Number of frames successfully decoded and retained."""
         return len(self._frames)
 
+    def loaded_values(self) -> tuple[Frame, ...]:
+        """Return only resident frames without decoding any missing entries."""
+        return tuple(self._frames.values())
+
+    def clear(self) -> None:
+        """Release decoded frames while preserving the loader for later use."""
+        self._frames.clear()
+
     @overload
     def __getitem__(self, index: int) -> Frame: ...
 
