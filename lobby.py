@@ -44,7 +44,7 @@ LOBBY_STAGE_PORTAL_X = 2560
 
 _ROOT = Path(__file__).resolve().parent
 _LOBBY_ASSET_DIR = _ROOT / "python_assets" / "lobby"
-_DOOR_DIR = _ROOT / "Map0_v1910" / "sprites" / "DefineSprite_181_src.Door"
+_DOOR_DIR = _LOBBY_ASSET_DIR / "door"
 
 
 def _crisp_text(
@@ -170,7 +170,6 @@ class LobbyScene:
         self.door_frame_index: int = 0
         self.door_timer: float = 0.0
         self._level_previews: dict[int, pygame.Surface] = {}
-        self._sel_map_assets: dict[str, pygame.Surface] = {}
         self._load_assets()
 
         # Map0 NPC layout.  These world x positions are taken from the
@@ -269,25 +268,6 @@ class LobbyScene:
                         self.door_frames.append(pygame.image.load(str(fpath)).convert_alpha())
                     except Exception:
                         pass
-
-        # These are the extracted wooden frames and map backdrops used to
-        # keep the SelMap panel visually close to the original Flash UI.
-        map_dir = _ROOT / "Map0_v1910" / "images"
-        for key, filename in {
-            "frame": "505.png",
-            "frame_dark": "154.png",
-            "backdrop": "462.png",
-            "clouds": "501.png",
-        }.items():
-            loading_checkpoint()
-            path = map_dir / filename
-            if not path.is_file():
-                continue
-            try:
-                image = pygame.image.load(str(path))
-                self._sel_map_assets[key] = image.convert_alpha() if image.get_alpha() is not None else image.convert()
-            except Exception:
-                continue
 
     def show_toast(self, message: str, duration: float = 2.0) -> None:
         self.toast_message = message

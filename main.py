@@ -435,7 +435,7 @@ def _load_damage_digit_frames() -> dict[int, pygame.Surface]:
     if _DAMAGE_DIGIT_FRAMES is not None:
         return _DAMAGE_DIGIT_FRAMES
     frames: dict[int, pygame.Surface] = {}
-    source_dir = ROOT / "newMc_v1840" / "sprites" / "DefineSprite_181"
+    source_dir = ROOT / "python_assets" / "original_damage" / "digits"
     for digit in range(10):
         # SWF frame 10 is the glyph for zero; frames 1..9 are their glyphs.
         frame = 10 if digit == 0 else digit
@@ -600,14 +600,7 @@ class OriginalCharacterVisual:
     NATIVE_FRAME_ANCHOR = (416, 219)
     FIXED_SPRITE_DIR = ROOT / "python_assets" / "player0_fixed_frames"
     HEADLESS_SPRITE_DIR = ROOT / "python_assets" / "player0_headless_frames"
-    ORIGINAL_SPRITE_DIR = (
-        ROOT / "playermc_x0_v940" / "sprites" / "DefineSprite_248_src.Skin.Skin_player0"
-    )
-    SPRITE_DIR = (
-        FIXED_SPRITE_DIR
-        if has_complete_frame_set(FIXED_SPRITE_DIR, FRAME_COUNT)
-        else ORIGINAL_SPRITE_DIR
-    )
+    SPRITE_DIR = FIXED_SPRITE_DIR
     TIMELINE_FILE = ROOT / "python_assets" / "player0_timeline.json"
     DEFAULT_ARMOR_DIR = ROOT / "python_assets" / "player_default_armor_frames"
     DEFAULT_ARMOR_TIMELINE = ROOT / "python_assets" / "default_armor_timeline.json"
@@ -881,16 +874,13 @@ class OriginalCharacterVisual:
                               for label in sprite["labels"]}
             if weapon_actions != self.actions or sprite["frame_count"] != len(self.frames):
                 return
-            weapon_dir = ROOT / "WuQi_X0_v1905" / "sprites" / sprite_name
-            matte_dir = ROOT / "python_assets" / "weapon_matte_cache" / sprite_name
+            weapon_dir = ROOT / "python_assets" / "weapon_frames" / sprite_name
             if not weapon_dir.is_dir():
                 return
 
             def load_frame(frame_index):
                 frame_number = frame_index + 1
-                path = matte_dir / f"{frame_number}.png"
-                if not path.is_file():
-                    path = weapon_dir / f"{frame_number}.png"
+                path = weapon_dir / f"{frame_number}.png"
                 image = pygame.image.load(str(path)).convert_alpha()
                 rect = image.get_bounding_rect(min_alpha=1)
                 if rect.width and rect.height:
@@ -2227,9 +2217,9 @@ class SoundManager:
         self.sounds = {}
         if self.available:
             sound_map = {
-                "hit": ROOT / "Music_v5/sounds/2_战士击中声音.mp3",
-                "swing": ROOT / "Music_v5/sounds/3_战士挥刀声音.mp3",
-                "skill4": ROOT / "Music_v5/sounds/1_战士转职技能4声音.mp3",
+                "hit": ROOT / "python_assets" / "sounds" / "2_战士击中声音.mp3",
+                "swing": ROOT / "python_assets" / "sounds" / "3_战士挥刀声音.mp3",
+                "skill4": ROOT / "python_assets" / "sounds" / "1_战士转职技能4声音.mp3",
             }
             for k, p in sound_map.items():
                 if p.is_file():
@@ -2639,8 +2629,6 @@ class Game:
         if not _DOOR_FRAMES_CACHE:
             frames = []
             door_dir = ROOT / "python_assets" / "door"
-            if not door_dir.is_dir() or not list(door_dir.glob("*.png")):
-                door_dir = ROOT / "Map0_v1910/sprites/DefineSprite_181_src.Door"
             if door_dir.is_dir():
                 for i in range(1, 17):
                     fpath = door_dir / f"{i}.png"
@@ -4729,7 +4717,7 @@ class Game:
             elif enemy.kind == 2:
                 boss_portrait = getattr(self, "boss2_portrait", None)
                 if boss_portrait is None:
-                    p_path = Path("python_assets/enemies/boss2_portrait.png")
+                    p_path = ROOT / "python_assets" / "enemies" / "boss2_portrait.png"
                     if p_path.is_file():
                         try:
                             self.boss2_portrait = pygame.image.load(str(p_path))

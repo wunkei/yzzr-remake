@@ -11,8 +11,8 @@ class Stage(NamedTuple):
     background: Path
 
 
-_MAP_IMAGES = Path(__file__).resolve().parent / "Map0_v1910" / "images"
 _MAPS_DIR = Path(__file__).resolve().parent / "python_assets" / "maps"
+_MAP_IMAGES = _MAPS_DIR / "legacy"
 _ONBOARDING_DIR = Path(__file__).resolve().parent / "python_assets" / "onboarding"
 _VOLCANO_DIR = Path(__file__).resolve().parent / "python_assets" / "volcano"
 _VOLCANO_MANIFEST = _VOLCANO_DIR / "maps.json"

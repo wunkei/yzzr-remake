@@ -1,59 +1,18 @@
-# Python
+# Local game progress
+/python_save_slots.json
+/python_save_slots.json.*
+
+# Python and local environments
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
+.venv/
+venv/
 .pytest_cache/
 
-# Large raw decompiled asset dumps (>3GB, 45,000+ files)
-# To keep git lightning-fast and avoid OneDrive sync lockup
-(SWF Data)/
-WuQi_X0_v1905/
-newMc_v1840/
-ChongZhi_v1915/
-Other_v1830/
-Map0_v1910/
-DataX_v1920/
-
-# OS & IDE
-.DS_Store
-Thumbs.db
+# Editor, operating system and temporary outputs
 .vscode/
 .idea/
-
+.DS_Store
+Thumbs.db
 .build/
-
-# Binary SWFs and raw debug dumps
-yzzr_all_swf/
-tools/debug_frames/
-
-# Intermediate previews and test dumps
-save_cloud.txt
-save_decrypted.json
-save_universal.txt
-save_universal_slot0.txt
-python_assets/*_preview.png
-python_assets/*_test.png
-python_assets/preview_*.png
-python_assets/weapon_previews/
-
-# Local saves and root debug screenshots
-/myData_save.json
-/python_save_slots.json
 .debug_hitbox/
-/1_view.png
-/7385_view.png
-/alignment_audit.png
-/alignment_final.png
-/bag_alignment_audit.png
-/bag_before.png
-/buttons_weapons.png
-/confirm_panel_crop.png
-/hud_before.png
-/hud_after*.png
-/map_images_contact.jpg
-/preview_*.png
-/reset_panel_crop.png
-/tmp_*.png
-/wq_panel_thumb.png
-
