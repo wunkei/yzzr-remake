@@ -1,4 +1,4 @@
-"""Explicit local save slots for the port's original file_mc menu.
+"""Local save slots for the file_mc menu and automatic stage-completion saves.
 
 The Flash/4399 save files are separate formats and are never read or changed.
 Loading restores possessions and progression; the caller owns scene changes.
@@ -228,7 +228,7 @@ def save_game(game, path=None, slot=None):
     temporary = None
     try:
         # Same-directory replacement is atomic; failed writes leave the old
-        # complete file intact. Explicit saving may create its target folder.
+        # complete file intact. Saving may create its target folder.
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                 prefix=path.name + ".", suffix=".tmp", delete=False) as handle:

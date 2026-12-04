@@ -113,12 +113,16 @@
   "skill_cd": {
     "count": 50,
     "frame_w": 42,
-    "frame_h": 40,
+    "frame_h": 41,
     "crop": [
-      2,
-      3,
-      44,
-      43
+      6,
+      6,
+      48,
+      47
+    ],
+    "origin": [
+      7.0,
+      6.0
     ]
   },
   "player_hud": {

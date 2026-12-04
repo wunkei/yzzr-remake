@@ -208,6 +208,9 @@
           "attack_factor": 0.9,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 98,
           "guard_x": 40,
@@ -308,7 +311,21 @@
               "hp": 77,
               "interval": 162,
               "action_poise": 100,
-              "hit_count": 4
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 104,
+              "hit_count": 4,
+              "type": 5,
+              "space": 27,
+              "total_time": 162,
+              "value": 15
             }
           ]
         },
@@ -322,6 +339,9 @@
           "attack_factor": 0.8,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 106,
           "guard_x": 220,
@@ -422,7 +442,21 @@
               "hp": 347,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 113,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -436,6 +470,9 @@
           "attack_factor": 0.8,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 98,
           "guard_x": 120,
@@ -536,7 +573,21 @@
               "hp": 260,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -550,6 +601,9 @@
           "attack_factor": 0.85,
           "defense": 155,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.6,
           "experience": 1982,
           "guard_x": 50,
@@ -660,7 +714,21 @@
               "hp": 677.45,
               "interval": 108,
               "action_poise": 123,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -669,7 +737,21 @@
               "hp": 248.2,
               "interval": 324,
               "action_poise": 134,
-              "hit_count": 3
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 3,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -678,7 +760,21 @@
               "hp": 880.6,
               "interval": 432,
               "action_poise": 134,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 114,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         }
@@ -853,6 +949,9 @@
           "attack_factor": 0.9,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 114,
           "guard_x": 40,
@@ -953,7 +1052,21 @@
               "hp": 85,
               "interval": 162,
               "action_poise": 100,
-              "hit_count": 4
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 104,
+              "hit_count": 4,
+              "type": 5,
+              "space": 27,
+              "total_time": 162,
+              "value": 15
             }
           ]
         },
@@ -967,6 +1080,9 @@
           "attack_factor": 0.8,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 123,
           "guard_x": 220,
@@ -1067,7 +1183,21 @@
               "hp": 381,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 113,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -1081,6 +1211,9 @@
           "attack_factor": 0.8,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 114,
           "guard_x": 120,
@@ -1181,7 +1314,21 @@
               "hp": 285,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -1195,6 +1342,9 @@
           "attack_factor": 0.85,
           "defense": 155,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.6,
           "experience": 2281,
           "guard_x": 50,
@@ -1305,7 +1455,21 @@
               "hp": 573.75,
               "interval": 108,
               "action_poise": 123,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -1314,7 +1478,21 @@
               "hp": 231.2,
               "interval": 324,
               "action_poise": 134,
-              "hit_count": 3
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 3,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -1323,7 +1501,21 @@
               "hp": 679.15,
               "interval": 432,
               "action_poise": 134,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 114,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         }
@@ -1498,6 +1690,9 @@
           "attack_factor": 0.9,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 114,
           "guard_x": 40,
@@ -1598,7 +1793,21 @@
               "hp": 94,
               "interval": 162,
               "action_poise": 100,
-              "hit_count": 4
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 104,
+              "hit_count": 4,
+              "type": 5,
+              "space": 27,
+              "total_time": 162,
+              "value": 15
             }
           ]
         },
@@ -1612,6 +1821,9 @@
           "attack_factor": 0.8,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 123,
           "guard_x": 220,
@@ -1712,7 +1924,21 @@
               "hp": 423,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 113,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -1726,6 +1952,9 @@
           "attack_factor": 0.8,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 114,
           "guard_x": 120,
@@ -1826,7 +2055,21 @@
               "hp": 317,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -1840,6 +2083,9 @@
           "attack_factor": 0.85,
           "defense": 155,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.6,
           "experience": 2281,
           "guard_x": 50,
@@ -1950,7 +2196,21 @@
               "hp": 611.15,
               "interval": 108,
               "action_poise": 123,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -1959,7 +2219,21 @@
               "hp": 251.6,
               "interval": 324,
               "action_poise": 134,
-              "hit_count": 3
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 112,
+              "hit_count": 3,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -1968,7 +2242,21 @@
               "hp": 826.2,
               "interval": 432,
               "action_poise": 134,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 114,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         }
@@ -2143,6 +2431,9 @@
           "attack_factor": 1,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 125.4,
           "guard_x": 40,
@@ -2243,7 +2534,21 @@
               "hp": 130,
               "interval": 162,
               "action_poise": 100,
-              "hit_count": 4
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 104,
+              "hit_count": 4,
+              "type": 5,
+              "space": 27,
+              "total_time": 162,
+              "value": 15
             }
           ]
         },
@@ -2257,6 +2562,9 @@
           "attack_factor": 1,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 135.3,
           "guard_x": 220,
@@ -2357,7 +2665,21 @@
               "hp": 600,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 113,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -2371,6 +2693,9 @@
           "attack_factor": 1,
           "defense": 39,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.8,
           "experience": 125.4,
           "guard_x": 120,
@@ -2471,7 +2796,21 @@
               "hp": 452,
               "interval": 135,
               "action_poise": 100,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 115,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         },
@@ -2485,6 +2824,9 @@
           "attack_factor": 1,
           "defense": 155,
           "magic_attack": 0,
+          "magic_defense": 0,
+          "jump_power": 0,
+          "jump_time": 0,
           "knockback_resist": 0.6,
           "experience": 2509.1,
           "guard_x": 50,
@@ -2595,7 +2937,21 @@
               "hp": 888,
               "interval": 108,
               "action_poise": 123,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 113,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -2604,7 +2960,21 @@
               "hp": 366,
               "interval": 324,
               "action_poise": 134,
-              "hit_count": 3
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 113,
+              "hit_count": 3,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             },
             {
               "name": "熔岩魔",
@@ -2613,7 +2983,21 @@
               "hp": 1200,
               "interval": 432,
               "action_poise": 134,
-              "hit_count": 1
+              "gravity_adjust": 2,
+              "move": {
+                "x": 0,
+                "y": 0,
+                "duration": 0
+              },
+              "knockback": 20,
+              "launch": 12,
+              "duration": 1,
+              "stun": 116,
+              "hit_count": 1,
+              "type": 0,
+              "space": 0,
+              "total_time": 0,
+              "value": 0
             }
           ]
         }

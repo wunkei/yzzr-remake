@@ -6,9 +6,9 @@ NPC services, skill upgrades, and stage selection.
 
 from __future__ import annotations
 
-import math
 import json
 import os
+from math import ceil
 from pathlib import Path
 from typing import Any, Callable
 
@@ -24,27 +24,16 @@ from stage_progression import StageProgression
 from loading_progress import loading_checkpoint
 
 WIDTH, HEIGHT = 940, 580
-GROUND_Y = 510
-LOBBY_GROUND_Y = 510
-LOBBY_WORLD_WIDTH = 2600
-
-# Map0's town is a long 2600 px scene.  The original SWF places four
-# animated W entrances in the scene; the rightmost one is the normal stage
-# entrance while the other three are the town's fixed travel/shortcut doors.
-# Keeping the positions in world coordinates makes the camera and hitboxes
-# agree with the source map instead of treating the right edge as one giant
-# portal.
-LOBBY_PORTALS: tuple[tuple[str, int, int], ...] = (
-    ("left_ground", 145, 0),
-    ("left_upper", 245, -132),
-    ("town_center", 1150, 0),
-    ("stage_gate", 2560, 0),
-)
-LOBBY_STAGE_PORTAL_X = 2560
-
 _ROOT = Path(__file__).resolve().parent
 _LOBBY_ASSET_DIR = _ROOT / "python_assets" / "lobby"
-_DOOR_DIR = _LOBBY_ASSET_DIR / "door"
+LOBBY_LAYOUT = json.loads((_LOBBY_ASSET_DIR / "map_layout.json").read_text("utf-8"))
+LOBBY_WORLD_WIDTH = LOBBY_LAYOUT["size"][0]
+LOBBY_GROUND_Y = round(LOBBY_LAYOUT["ground_y"])
+GROUND_Y = LOBBY_GROUND_Y
+# All artwork, collisions and entrances use Map_0_0's world coordinates.
+LOBBY_PORTALS = tuple((row["id"], *row["position"]) for row in LOBBY_LAYOUT["portals"])
+LOBBY_STAGE_PORTAL_X = next(x for name, x, _y in LOBBY_PORTALS if name == "stage_gate")
+_DOOR_DIR = _ROOT / LOBBY_LAYOUT["door"]["frames_directory"]
 
 
 def _crisp_text(
@@ -121,6 +110,14 @@ class NPC:
                 for state, filename in data["states"].items():
                     self.states[state] = pygame.image.load(str(_LOBBY_ASSET_DIR / filename)).convert_alpha()
                 self.state_offset = tuple(-value for value in data["up_bounds"][:2])
+        placement = LOBBY_LAYOUT["npcs"][npc_id]
+        px, py = placement["position"]
+        ox, oy = placement["canvas_origin"]
+        bounds = placement["up_bounds"]
+        left, top = px - ox + bounds[0], py - oy + bounds[1]
+        self.rect.topleft = (round(left), round(top))
+        self.x = left + self.rect.width / 2
+        self.ground_y = top + self.rect.height
         hit = self.states.get("hit", self.image)
         self.hitbox = (ContentHitbox.from_surface(hit, self.state_offset if self.states else (0, 0),
                                                 min_alpha=1, tag=f"npc_{self.id}") if hit else None)
@@ -172,6 +169,10 @@ class LobbyScene:
         # Visual assets
         self.ground_y: int = GROUND_Y
         self.world_width: int = LOBBY_WORLD_WIDTH
+        self.platforms = [Platform(
+            pygame.Rect(row["rect"]), is_one_way=row["is_one_way"],
+            slope_points=tuple(tuple(point) for point in row["slope_points"]),
+        ) for row in LOBBY_LAYOUT["platforms"]]
         self.background: pygame.Surface | None = None
         self.door_frames: list[pygame.Surface] = []
         self.door_frame_index: int = 0
@@ -179,12 +180,8 @@ class LobbyScene:
         self._level_previews: dict[int, pygame.Surface] = {}
         self._load_assets()
 
-        # Map0 NPC layout.  These world x positions are taken from the
-        # extracted Map0 background/labels (the original art is 2600 px wide):
-        # 奥古斯汀, 悬赏告示板, 妮蒂亚, 艾路斯(仓库), 村长·霍根 and
-        # 道格拉斯.  艾路斯使用原版的仓库交互面板。
-        # village_bg crops 45 px from the top of Map0's 555.jpg (no resize).
-        # Feet use each original button's visible bottom minus that crop.
+        # NPC applies the source button's registration/mirror from the same
+        # world manifest as the background, instead of estimated foot anchors.
         self.npcs: list[NPC] = [
             NPC(
                 "skill",
@@ -258,7 +255,7 @@ class LobbyScene:
             self.fonts[size] = font
 
     def _load_assets(self) -> None:
-        bg_path = _LOBBY_ASSET_DIR / "village_bg.png"
+        bg_path = _LOBBY_ASSET_DIR / LOBBY_LAYOUT["background"]
         if bg_path.is_file():
             try:
                 self.background = pygame.image.load(str(bg_path)).convert()
@@ -267,7 +264,7 @@ class LobbyScene:
         loading_checkpoint()
 
         if _DOOR_DIR.is_dir():
-            for i in range(1, 17):
+            for i in range(1, LOBBY_LAYOUT["door"]["frame_count"] + 1):
                 loading_checkpoint()
                 fpath = _DOOR_DIR / f"{i}.png"
                 if fpath.is_file():
@@ -317,6 +314,16 @@ class LobbyScene:
                 nearest = npc
         return nearest, min_dist
 
+    @staticmethod
+    def stage_portal_hitbox() -> pygame.Rect:
+        _name, x, y = next(row for row in LOBBY_PORTALS if row[0] == "stage_gate")
+        hx, hy, width, height = LOBBY_LAYOUT["door"]["hit_bounds"]
+        return pygame.Rect(round(x + hx), round(y + hy), round(width), round(height))
+
+    def player_at_stage_portal(self) -> bool:
+        player = getattr(self.game, "player", None)
+        return player is not None and self.stage_portal_hitbox().colliderect(player.rect)
+
     def update(self, dt: float, keys: Any = None) -> str | tuple[str, int, str] | None:
         if self.active_modal != "sel_map":
             self.town_interface.update(dt)
@@ -326,9 +333,10 @@ class LobbyScene:
         # Update animated portal
         if self.door_frames:
             self.door_timer += dt
-            if self.door_timer >= 0.08:
-                self.door_timer = 0.0
-                self.door_frame_index = (self.door_frame_index + 1) % len(self.door_frames)
+            frame_time = 1 / LOBBY_LAYOUT["door"]["frame_rate"]
+            frames = int((self.door_timer + 1e-9) / frame_time)
+            self.door_timer -= frames * frame_time
+            self.door_frame_index = (self.door_frame_index + frames) % len(self.door_frames)
 
         # Player owns action completion as well as movement in every scene.
         if self.game and hasattr(self.game, "player") and self.game.player:
@@ -338,23 +346,23 @@ class LobbyScene:
                 player.update(
                     dt,
                     keys if keys is not None else pygame.key.get_pressed(),
-                    world_width=LOBBY_WORLD_WIDTH,
-                    platforms=[Platform(pygame.Rect(0, GROUND_Y, LOBBY_WORLD_WIDTH, 120), is_one_way=False)],
+                    world_width=self.world_width,
+                    platforms=self.platforms,
                 )
                 # Constrain player inside lobby bounds
                 if player.rect.left < 50:
                     player.rect.left = 50
                     player.x = 50.0
                     player.vx = 0.0
-                elif player.rect.right > LOBBY_WORLD_WIDTH - 60:
-                    player.rect.right = LOBBY_WORLD_WIDTH - 60
+                elif player.rect.right > self.world_width - 60:
+                    player.rect.right = self.world_width - 60
                     player.x = float(player.rect.x)
                     player.vx = 0.0
 
             # Follow camera
             render_x, _render_y = player.render_position()
             target_cam = render_x + player.rect.width / 2 - WIDTH // 2
-            max_cam = LOBBY_WORLD_WIDTH - WIDTH
+            max_cam = self.world_width - WIDTH
             self.camera_x = max(0.0, min(float(max_cam), float(target_cam)))
 
         return None
@@ -408,10 +416,7 @@ class LobbyScene:
             if self.active_modal is None and event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 if self.game and hasattr(self.game, "player") and self.game.player:
                     px = self.game.player.rect.centerx
-                    # The rightmost Map0 door is the normal stage entrance.
-                    # Keep the generous original interaction radius so a
-                    # player standing at the edge of the platform can use it.
-                    if abs(px - LOBBY_STAGE_PORTAL_X) < 120:
+                    if self.player_at_stage_portal():
                         self.open_map()
                         return None
                     # Check nearest NPC
@@ -424,8 +429,7 @@ class LobbyScene:
             # must remain available for the player's rising attack.
             if self.active_modal is None and event.key in (pygame.K_w, pygame.K_UP):
                 if self.game and hasattr(self.game, "player") and self.game.player:
-                    px = self.game.player.rect.centerx
-                    if abs(px - LOBBY_STAGE_PORTAL_X) < 120:
+                    if self.player_at_stage_portal():
                         self.open_map()
                         return None
 
@@ -572,7 +576,7 @@ class LobbyScene:
         # 1. Background (Lanczos-cached at physical HiDPI scale; 1:1 untouched when s == 1.0)
         if self.background:
             bg_w, bg_h = self.background.get_size()
-            if abs(s - 1.0) < 0.005:
+            if s == 1.0:
                 cam_ix = round(self.camera_x)
                 surface.blit(self.background, (-cam_ix, 0))
                 if bg_h < HEIGHT:
@@ -582,7 +586,9 @@ class LobbyScene:
                         strip = self.background.subsurface((cam_ix, bg_h - strip_h, vis_w, strip_h))
                         surface.blit(strip, (0, bg_h))
             else:
-                phys_bg_w, phys_bg_h = round(bg_w * s), round(bg_h * s)
+                # Round outward so background/camera rounding cannot expose a
+                # one-pixel strip at the end of the world.
+                phys_bg_w, phys_bg_h = ceil(bg_w * s), ceil(bg_h * s)
                 scaled_bg = scale_surface_cached(self.background, (phys_bg_w, phys_bg_h), sharpen=0.40)
                 cam_px = round(self.camera_x * s)
                 surface.blit(scaled_bg, (-cam_px, 0))
@@ -633,39 +639,26 @@ class LobbyScene:
             surface.blit(toast_surf, toast_surf.get_rect(center=(round(480*s),round(400*s))))
 
     def _draw_door(self, surface: pygame.Surface, s: float = 1.0) -> None:
-        """Draw the four animated W entrances present in the original Map0.
-
-        The upper-left door sits on the raised skill platform, hence its
-        small negative y offset.  Only the rightmost door receives the stage
-        hitbox; the other doors are visual town shortcuts and are handled by
-        their respective unlock systems in the original SWF.
-        """
+        """Keep every Door frame registered to its authored Map0 transform."""
         blocked = self.active_modal is not None or bool(getattr(getattr(self.game, "bag_modal", None), "is_open", False))
-        for portal_id, world_x, y_offset in LOBBY_PORTALS:
+        origin_x, origin_y = LOBBY_LAYOUT["door"]["origin"]
+        for portal_id, world_x, world_y in LOBBY_PORTALS:
             door_x = world_x - self.camera_x
             if self.door_frames:
                 frame = self.door_frames[self.door_frame_index]
                 dw, dh = frame.get_size()
-                bottom_y = GROUND_Y + y_offset
-                screen_rect = pygame.Rect(round(door_x - dw / 2), bottom_y - dh, dw, dh)
+                rect = (door_x - origin_x, world_y - origin_y, dw, dh)
+                screen_rect = pygame.Rect(round(rect[0]), round(rect[1]), dw, dh)
                 if -150 < screen_rect.right and screen_rect.left < WIDTH + 150:
-                    phys_rect = scale_rect(screen_rect, s)
-                    glow_val = int(120 + 80 * math.sin(pygame.time.get_ticks() / 250.0))
-                    pad_g = round(15 * s)
-                    glow_surf = pygame.Surface((phys_rect.w + pad_g * 2, phys_rect.h + pad_g * 2), pygame.SRCALPHA)
-                    pygame.draw.ellipse(
-                        glow_surf,
-                        (255, 190, 80, max(0, min(255, glow_val // 3))),
-                        glow_surf.get_rect(),
-                    )
-                    surface.blit(glow_surf, (phys_rect.x - pad_g, phys_rect.y - pad_g))
+                    phys_rect = scale_rect(rect, s)
                     surface.blit(scale_surface_cached(frame, phys_rect.size), phys_rect)
                     if portal_id == "stage_gate" and not blocked:
                         self.hitboxes["door_hitbox"] = ContentHitbox(
-                            screen_rect, border_radius=12, tag="door_hitbox"
+                            self.stage_portal_hitbox().move(-round(self.camera_x), 0), tag="door_hitbox"
                         )
             else:
-                d_rect = pygame.Rect(round(door_x - 45), GROUND_Y - 140 + y_offset, 90, 140)
+                hx, hy, width, height = LOBBY_LAYOUT["door"]["hit_bounds"]
+                d_rect = pygame.Rect(round(door_x + hx), round(world_y + hy), round(width), round(height))
                 phys_d = scale_rect(d_rect, s)
                 pygame.draw.rect(surface, (70, 45, 100), phys_d, border_radius=round(8 * s))
                 pygame.draw.rect(surface, (200, 160, 255), phys_d, max(2, round(3 * s)), border_radius=round(8 * s))
@@ -745,7 +738,7 @@ class LobbyScene:
             self._draw_sel_map_modal(surface, s)
             return
 
-        native = abs(s - 1.0) < 0.005
+        native = s == 1.0
         state = (size, native, self._npc_modal_state())
         cache_key = (state, self._npc_modal_hover_state())
         if cache_key != self._modal_cache_key:
@@ -812,7 +805,7 @@ class LobbyScene:
             self._draw_explorer_modal(target)
 
     def _draw_sel_map_modal(self, surface: pygame.Surface, s: float = 1.0) -> None:
-        if abs(s - 1.0) < 0.005:
+        if s == 1.0:
             self.sel_map.draw(surface, self.hitboxes, self.fonts, self.mouse_pos)
             return
         raw_hbs: dict[str, pygame.Rect] = {}

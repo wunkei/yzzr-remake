@@ -399,6 +399,9 @@ class HudAndBagAssets:
             return
         if (HUD_DIR / "manifest.json").is_file():
             self.hud_manifest = json.loads((HUD_DIR / "manifest.json").read_text("utf-8"))
+        skill_layout = json.loads((HUD_DIR / "skill_hotbar.json").read_text("utf-8"))
+        self.hud_manifest["skill_hotbar"] = skill_layout
+        self.hud_manifest["skill_cd"] = skill_layout["cooldown"]
         if (BAG_DIR / "manifest.json").is_file():
             self.bag_manifest = json.loads((BAG_DIR / "manifest.json").read_text("utf-8"))
 
@@ -1610,54 +1613,39 @@ class OriginalHUD:
         mouse_pos: tuple[int, int],
         *,
         ui_scale: float = 1.0,
-        source_layout: bool = False,
     ) -> None:
         s = max(0.5, float(ui_scale))
         ASSETS.ensure_loaded()
-        sh = surface.get_height()
-        # Play_Interface -> Play1_mc -> shape509 / p_8..p_15. Town uses the
-        # original display-list positions; the battle layout remains separate.
-        player_sx, player_sy = 0.999755859375, 1.00054931640625
-        slot_sx, slot_sy = 1.10272216796875, 1.10052490234375
-        slot_origins = (
-            (0.6, 536.65), (43.3, 536.6), (85.4, 536.6), (128.35, 536.65),
-            (170.4, 536.65), (213.35, 536.9), (255.2, 536.4), (297.9, 536.9),
-        )
-        if source_layout:
-            bx = round((10.2 - 2.65 * player_sx) * s)
-            by = round((7.0 + 533.4 * player_sy) * s)
-        else:
-            bx, by = round(10 * s), sh - round(47 * s)
+        # Both town and battle use the same Play1_mc display list. Shape 509
+        # already contains eight wells at the source's nonuniform spacing.
+        layout = ASSETS.hud_manifest["skill_hotbar"]
+        parent = layout["player_matrix"]
+
+        def registered_rect(bounds, *matrices):
+            x, y, w, h = bounds
+            right, bottom = x + w, y + h
+            for sx, sy, skew_x, skew_y, tx, ty in reversed(matrices):
+                # These HUD placements have no skew/rotation in the source.
+                x, right = x * sx + tx, right * sx + tx
+                y, bottom = y * sy + ty, bottom * sy + ty
+            left, top = round(x * s), round(y * s)
+            return pygame.Rect(left, top, max(1, round((right - x) * s)),
+                               max(1, round((bottom - y) * s)))
+
+        background_rect = registered_rect(layout["background_rect"], parent)
         bar_bg = ASSETS.surfaces.get("hud/skill_bar_bg")
         if bar_bg is not None:
-            bg_sz = (
-                (max(1, round(334.75 * player_sx * s)), max(1, round(38.75 * player_sy * s)))
-                if source_layout else
-                (max(1, round(bar_bg.get_width() * s)), max(1, round(bar_bg.get_height() * s)))
-            )
-            surface.blit(scale_surface_cached(bar_bg, bg_sz), (bx, by))
+            surface.blit(scale_surface_cached(bar_bg, background_rect.size), background_rect)
         else:
-            pygame.draw.rect(surface, (42, 38, 42), (bx, by, round(335 * s), round(39 * s)), border_radius=round(5 * s))
+            pygame.draw.rect(surface, (42, 38, 42), background_rect, border_radius=round(5 * s))
 
         f_tiny = get_scaled_cjk_font(10, s) if abs(s - 1.0) > 0.02 else _get_ui_font(10, fonts[min(fonts)])
         slot_frame = ASSETS.surfaces.get("hud/skill_slot_frame")
         cd_frames = ASSETS.sheets.get("skill_cd", [])
         skill_cds = getattr(player, "skill_cooldowns", {})
-        slot_sz = max(16, round(29 * s))
 
-        for idx in range(8):
-            if source_layout:
-                local_x, local_y = slot_origins[idx]
-                slot_rect = pygame.Rect(
-                    round((10.2 + local_x * player_sx) * s),
-                    round((7.0 + local_y * player_sy) * s),
-                    max(1, round(28.05 * slot_sx * player_sx * s)),
-                    max(1, round(28.3 * slot_sy * player_sy * s)),
-                )
-            else:
-                sx = bx + round((8 + idx * 40) * s)
-                sy = by + round(5 * s)
-                slot_rect = pygame.Rect(sx, sy, slot_sz, slot_sz)
+        for idx, slot_matrix in enumerate(layout["slots"]):
+            slot_rect = registered_rect(layout["frame_rect"], parent, slot_matrix)
             if slot_frame is not None:
                 surface.blit(scale_surface_cached(slot_frame, slot_rect.size), slot_rect.topleft)
 
@@ -1670,27 +1658,28 @@ class OriginalHUD:
 
                 icon = ASSETS.surfaces.get(f"hud/skill_icon_{idx + 1}")
                 if icon is not None:
-                    ic_sz = (
-                        (max(1, round(icon.get_width() * slot_sx * player_sx * s)),
-                         max(1, round(icon.get_height() * slot_sy * player_sy * s)))
-                        if source_layout else
-                        (max(1, round(icon.get_width() * s)), max(1, round(icon.get_height() * s)))
-                    )
-                    draw_icon = scale_surface_cached(icon, ic_sz)
+                    icon_rect = registered_rect(layout["icon_rects"][idx], parent,
+                                                slot_matrix, layout["icon_matrix"])
+                    draw_icon = scale_surface_cached(icon, icon_rect.size)
                     if getattr(player, "mp", 0) < mp_cost:
                         draw_icon = draw_icon.copy()
                         draw_icon.set_alpha(130)
-                    surface.blit(draw_icon, draw_icon.get_rect(center=slot_rect.center))
+                    surface.blit(draw_icon, icon_rect)
 
                 rem = max(0.0, float(skill_cds.get(s_type, 0.0)))
                 max_cd = float(getattr(player, "SKILL_COOLDOWN_TIMES", {}).get(s_type, 4.0) or 4.0)
                 if rem > 0.0 and cd_frames:
                     progress = max(0.0, min(1.0, 1.0 - rem / max_cd))
                     f_idx = max(0, min(len(cd_frames) - 1, round(progress * (len(cd_frames) - 1))))
-                    cd_sz = max(8, round(28 * s))
-                    cd_surf = pygame.transform.smoothscale(cd_frames[f_idx], (cd_sz, cd_sz))
-                    cd_surf.set_alpha(200)
-                    surface.blit(cd_surf, cd_surf.get_rect(center=slot_rect.center))
+                    cooldown = layout["cooldown"]
+                    ox, oy = cooldown["origin"]
+                    cd_rect = registered_rect(
+                        (-ox, -oy, cooldown["frame_w"], cooldown["frame_h"]),
+                        parent, slot_matrix, layout["cooldown_matrix"],
+                    )
+                    # The union canvas includes completion glow outside the
+                    # slot. Retain its origin and native alpha at every frame.
+                    surface.blit(scale_surface_cached(cd_frames[f_idx], cd_rect.size), cd_rect)
 
                 _safe_crisp_text(surface, k_name, f_tiny, (slot_rect.x + round(2 * s), slot_rect.y + round(1 * s)), (255, 240, 165))
                 if rem > 0.0:
@@ -1796,7 +1785,7 @@ class OriginalHUD:
         if player is not None and float(getattr(player, "hp", 0)) > 0:
             self.draw_skill_hotbar(
                 surface, player, status_hitboxes, fonts, phys_mpos,
-                ui_scale=s, source_layout=True,
+                ui_scale=s,
             )
 
         def logical_rect(rect: pygame.Rect) -> pygame.Rect:

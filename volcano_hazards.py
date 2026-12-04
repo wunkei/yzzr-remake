@@ -15,7 +15,8 @@ import random
 import pygame
 
 from hidpi import scale_surface_cached
-from monster_system import MonsterVisual, source_enemy_damage
+from enemy_combat import apply_enemy_hit
+from monster_system import MonsterVisual
 
 
 LOGIC_FPS = 27
@@ -39,6 +40,8 @@ class FireTotem:
     magic_attack: float = 0.0
     elapsed: float = 0.0
     hit_targets: set[int] = field(default_factory=set)
+    attack_effect: dict | None = None
+    facing: int | None = None
 
     @property
     def frame(self) -> int:
@@ -58,15 +61,25 @@ class VolcanoHazards:
         self.effects.clear()
         self._seen_attacks.clear()
 
-    def spawn(self, boss):
+    def spawn(self, boss, *, attack_snapshot: dict | None = None):
         """EnemyBoss7.otherGoTo('攻击3'): ten random x values in [50,1550)."""
+        snapshot = attack_snapshot or {}
+        attack_effect = snapshot.get("effect")
+        if "effect" not in snapshot and hasattr(boss, "current_attack_effect"):
+            attack_effect = boss.current_attack_effect()
+        spawned = []
         for _ in range(FIRE_TOTEM_COUNT):
-            self.effects.append(FireTotem(
+            spawned.append(FireTotem(
                 x=50 + self.rng.random() * 1500,
-                damage=int(boss.attack_damage),
-                source_x=float(boss.rect.centerx),
-                magic_attack=float((getattr(boss, "source_profile", None) or {}).get("magic_attack", 0)),
+                damage=int(snapshot.get("damage", boss.attack_damage)),
+                source_x=float(snapshot.get("source_x", boss.rect.centerx)),
+                magic_attack=float(snapshot.get("magic_attack",
+                    (getattr(boss, "source_profile", None) or {}).get("magic_attack", 0))),
+                attack_effect=dict(attack_effect) if attack_effect is not None else None,
+                facing=snapshot.get("facing", getattr(boss, "facing", None)),
             ))
+        self.effects.extend(spawned)
+        return spawned
 
     def hitbox(self, effect: FireTotem, frame: int | None = None):
         box = self.visual.meta.get("attack_hitboxes", {}).get(str(effect.frame if frame is None else frame))
@@ -86,13 +99,23 @@ class VolcanoHazards:
         # HitXX.objArr records the collision even if Player.HpXX rejects it
         # because a skill currently grants invulnerability.
         effect.hit_targets.add(id(player))
-        previous_hp = player.hp
-        damage = source_enemy_damage(effect.damage, player, magic_attack=effect.magic_attack,
-                                     random_value=self.rng.random())
-        player.take_hit(damage, effect.source_x)
-        if player.hp < previous_hp:
-            return HazardHit(previous_hp - player.hp, player.rect.centerx, player.rect.bottom)
+        damage = apply_enemy_hit(player, effect.damage, effect.source_x,
+                                 effect=effect.attack_effect, facing=effect.facing,
+                                 magic_attack=effect.magic_attack, random_value=self.rng.random())
+        if damage > 0:
+            return HazardHit(damage, player.rect.centerx, player.rect.bottom)
         return None
+
+    def _advance_effect(self, effect: FireTotem, dt: float, player) -> list[HazardHit]:
+        hits = []
+        frame_count = int(self.visual.meta.get("frame_count", 43))
+        previous_frame = effect.frame
+        effect.elapsed += max(0.0, dt)
+        for frame in range(previous_frame, min(effect.frame, frame_count) + 1):
+            hit = self._resolve_hit(effect, player, frame)
+            if hit is not None:
+                hits.append(hit)
+        return hits
 
     def update(self, dt: float, player, enemies) -> list[HazardHit]:
         """Return successful damage events for the game's popup/hit counters.
@@ -102,23 +125,27 @@ class VolcanoHazards:
         """
         hits = []
         frame_count = int(self.visual.meta.get("frame_count", 43))
-        remaining = []
         for effect in self.effects:
-            previous_frame = effect.frame
-            effect.elapsed += max(0.0, dt)
-            for frame in range(previous_frame, min(effect.frame, frame_count) + 1):
-                hit = self._resolve_hit(effect, player, frame)
-                if hit is not None:
-                    hits.append(hit)
-            if effect.frame <= frame_count:
-                remaining.append(effect)
-        self.effects = remaining
+            hits.extend(self._advance_effect(effect, dt, player))
 
         # Attack serials survive animation-frame skips and do not rely on
         # observing the exact first frame of the boss's attack.
         bosses = {enemy for enemy in enemies if getattr(enemy, "monster_id", None) == 23}
         self._seen_attacks = {boss: serial for boss, serial in self._seen_attacks.items() if boss in bosses}
         for boss in bosses:
+            events = getattr(boss, "attack_events", ())
+            if events:
+                for event in events:
+                    if event["state"] != "攻击3" or not event["start"]:
+                        continue
+                    serial = int(event["serial"])
+                    if serial <= self._seen_attacks.get(boss, 0):
+                        continue
+                    self._seen_attacks[boss] = serial
+                    spawned = self.spawn(boss, attack_snapshot=event)
+                    for effect in spawned:
+                        hits.extend(self._advance_effect(effect, event.get("remaining_dt", 0.0), player))
+                continue
             serial = int(getattr(boss, "attack_serial", 0))
             if getattr(boss, "is_dead", False) or boss.state != "攻击3":
                 continue
@@ -126,6 +153,7 @@ class VolcanoHazards:
                 continue
             self._seen_attacks[boss] = serial
             self.spawn(boss)
+        self.effects = [effect for effect in self.effects if effect.frame <= frame_count]
         return hits
 
     def draw(self, surface, camera: float, scale: float = 1.0):

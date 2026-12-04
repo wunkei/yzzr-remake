@@ -1,0 +1,2521 @@
+{
+  "source": "v19200.swf / src.Data2_gwData and gwgjData; tutorial Data2_data",
+  "logic_fps": 27,
+  "source_sha256": {
+    "scripts/src/_data/Data2_data.as": "a0c6bdcdb63badf89fcff893ac558042d61eb3425f81a63d6d6c11e5dfd33128",
+    "7439_src.Data2_gwData1.bin": "de797a4c388f8a469528a542b2a5c79364510e1cbb9d9d98df6cfcbf69e94551",
+    "7440_src.Data2_gwgjData1.bin": "7c16a4d7bfa6341a134b796f61e7d74a543ae7350501b5f092b7d5e406d04215",
+    "7438_src.Data2_gwData2.bin": "3aa90243640733e60bc151c71d60c022e84d161f8dd6585f20773aa8cd99fdc7",
+    "7432_src.Data2_gwgjData2.bin": "bf413a6cff9baa617cd74b34114b6043b7a0d77b83fe50cf1b4c863a929f58ce",
+    "7444_src.Data2_gwData3.bin": "806fd8fe29e5857ed103172c3c576f0c49bc2c58108e592864d9fb36b3a465f1",
+    "7434_src.Data2_gwgjData3.bin": "0943d3a45bf3034984c42393496a7864243433deb2bfb3c6247d62d84389e7d9",
+    "7442_src.Data2_gwData5.bin": "63fe51663b79f7326e4e647288226f6b6a793ea8d5ae6f2ca3b81d1a8666ccd7",
+    "7436_src.Data2_gwgjData5.bin": "c0a1a6fa837ee65876b0e4b7016c18add1c09f5c06746ab699f57265554ce3fe"
+  },
+  "difficulties": {
+    "1": {
+      "1": {
+        "id": 1,
+        "name": "小蛇",
+        "hp": 300,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 0.9,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "小蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 63,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "2": {
+        "id": 2,
+        "name": "独眼怪",
+        "hp": 300,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 0.9,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 72,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "3": {
+        "id": 3,
+        "name": "BOSS眼镜蛇",
+        "hp": 2000,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 0.8,
+        "defense": 15,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.9,
+        "guard_x": 100,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 150,
+            "y": 100
+          },
+          {
+            "index": 2,
+            "x": 400,
+            "y": 300
+          }
+        ],
+        "attacks": [
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 127,
+            "interval": 216,
+            "action_poise": 123,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 178,
+            "interval": 351,
+            "action_poise": 134,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "4": {
+        "id": 4,
+        "name": "雨伞怪",
+        "hp": 450,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 0.9,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 30,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "雨伞怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 106,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "5": {
+        "id": 5,
+        "name": "独眼怪2",
+        "hp": 450,
+        "speed_per_tick": 5,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 0.9,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 100,
+            "y": 100
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 121,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "100": {
+        "id": 100,
+        "name": "长脖怪图腾",
+        "hp": 300,
+        "speed_per_tick": 0,
+        "gravity_per_tick": 2,
+        "poise": 0,
+        "attack_factor": 0.8,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0,
+        "guard_x": 0,
+        "guard_y": 0,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 2,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 4,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 6,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "attacks": []
+      },
+      "6": {
+        "id": 6,
+        "name": "Boss长脖怪",
+        "hp": 3200,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 1,
+        "defense": 0,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.8,
+        "guard_x": 50,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 200,
+            "y": 200
+          },
+          {
+            "index": 2,
+            "x": 300,
+            "y": 200
+          },
+          {
+            "index": 3,
+            "x": 2000,
+            "y": 600
+          }
+        ],
+        "attacks": [
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 239,
+            "interval": 189,
+            "action_poise": 123,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 112,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 269,
+            "interval": 432,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 120,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击3",
+            "frame": 1,
+            "hp": 299,
+            "interval": 486,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 0,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9001": {
+        "id": 9001,
+        "name": "教学怪1",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪1",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9002": {
+        "id": 9002,
+        "name": "教学怪2",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9003": {
+        "id": 9003,
+        "name": "教学怪3",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪3",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9004": {
+        "id": 9004,
+        "name": "教学怪4",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪4",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      }
+    },
+    "2": {
+      "1": {
+        "id": 1,
+        "name": "小蛇",
+        "hp": 600,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 0.9,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "小蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 63,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "2": {
+        "id": 2,
+        "name": "独眼怪",
+        "hp": 600,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 0.9,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 72,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "3": {
+        "id": 3,
+        "name": "BOSS眼镜蛇",
+        "hp": 6400,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 0.8,
+        "defense": 15,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.9,
+        "guard_x": 100,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 150,
+            "y": 100
+          },
+          {
+            "index": 2,
+            "x": 400,
+            "y": 300
+          }
+        ],
+        "attacks": [
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 108,
+            "interval": 216,
+            "action_poise": 123,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 153,
+            "interval": 351,
+            "action_poise": 134,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "4": {
+        "id": 4,
+        "name": "雨伞怪",
+        "hp": 800,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 0.9,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 30,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "雨伞怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 108,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "5": {
+        "id": 5,
+        "name": "独眼怪2",
+        "hp": 800,
+        "speed_per_tick": 5,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 0.9,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 100,
+            "y": 100
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 124,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "100": {
+        "id": 100,
+        "name": "长脖怪图腾",
+        "hp": 800,
+        "speed_per_tick": 0,
+        "gravity_per_tick": 2,
+        "poise": 0,
+        "attack_factor": 0.8,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0,
+        "guard_x": 0,
+        "guard_y": 0,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 2,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 4,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 6,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "attacks": []
+      },
+      "6": {
+        "id": 6,
+        "name": "Boss长脖怪",
+        "hp": 7200,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 1,
+        "defense": 0,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.8,
+        "guard_x": 50,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 200,
+            "y": 200
+          },
+          {
+            "index": 2,
+            "x": 300,
+            "y": 200
+          },
+          {
+            "index": 3,
+            "x": 2000,
+            "y": 600
+          }
+        ],
+        "attacks": [
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 198,
+            "interval": 189,
+            "action_poise": 123,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 112,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 225,
+            "interval": 432,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 120,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击3",
+            "frame": 1,
+            "hp": 243,
+            "interval": 486,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 0,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9001": {
+        "id": 9001,
+        "name": "教学怪1",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪1",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9002": {
+        "id": 9002,
+        "name": "教学怪2",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9003": {
+        "id": 9003,
+        "name": "教学怪3",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪3",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9004": {
+        "id": 9004,
+        "name": "教学怪4",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪4",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      }
+    },
+    "3": {
+      "1": {
+        "id": 1,
+        "name": "小蛇",
+        "hp": 700,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 0.9,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "小蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 90,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "2": {
+        "id": 2,
+        "name": "独眼怪",
+        "hp": 700,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 0.9,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 105,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "3": {
+        "id": 3,
+        "name": "BOSS眼镜蛇",
+        "hp": 9600,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 0.8,
+        "defense": 15,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.9,
+        "guard_x": 100,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 150,
+            "y": 100
+          },
+          {
+            "index": 2,
+            "x": 400,
+            "y": 300
+          }
+        ],
+        "attacks": [
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 97,
+            "interval": 216,
+            "action_poise": 123,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 145,
+            "interval": 351,
+            "action_poise": 134,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "4": {
+        "id": 4,
+        "name": "雨伞怪",
+        "hp": 1000,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 0.9,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 30,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "雨伞怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 107,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "5": {
+        "id": 5,
+        "name": "独眼怪2",
+        "hp": 1000,
+        "speed_per_tick": 5,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 0.9,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 100,
+            "y": 100
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 122,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "100": {
+        "id": 100,
+        "name": "长脖怪图腾",
+        "hp": 800,
+        "speed_per_tick": 0,
+        "gravity_per_tick": 2,
+        "poise": 0,
+        "attack_factor": 0.8,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0,
+        "guard_x": 0,
+        "guard_y": 0,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 2,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 4,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 6,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "attacks": []
+      },
+      "6": {
+        "id": 6,
+        "name": "Boss长脖怪",
+        "hp": 12800,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 1,
+        "defense": 0,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.8,
+        "guard_x": 50,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 200,
+            "y": 200
+          },
+          {
+            "index": 2,
+            "x": 300,
+            "y": 200
+          },
+          {
+            "index": 3,
+            "x": 2000,
+            "y": 600
+          }
+        ],
+        "attacks": [
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 179,
+            "interval": 189,
+            "action_poise": 123,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 112,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 202,
+            "interval": 432,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 120,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击3",
+            "frame": 1,
+            "hp": 243,
+            "interval": 486,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 0,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9001": {
+        "id": 9001,
+        "name": "教学怪1",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪1",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9002": {
+        "id": 9002,
+        "name": "教学怪2",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9003": {
+        "id": 9003,
+        "name": "教学怪3",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪3",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9004": {
+        "id": 9004,
+        "name": "教学怪4",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪4",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      }
+    },
+    "5": {
+      "1": {
+        "id": 1,
+        "name": "小蛇",
+        "hp": 852,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "小蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 100,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "2": {
+        "id": 2,
+        "name": "独眼怪",
+        "hp": 852,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 100,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "3": {
+        "id": 3,
+        "name": "BOSS眼镜蛇",
+        "hp": 14200,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 1,
+        "defense": 15,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.9,
+        "guard_x": 100,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 150,
+            "y": 100
+          },
+          {
+            "index": 2,
+            "x": 400,
+            "y": 300
+          }
+        ],
+        "attacks": [
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 120,
+            "interval": 216,
+            "action_poise": 123,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "BOSS眼镜蛇",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 180,
+            "interval": 351,
+            "action_poise": 134,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 109,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "4": {
+        "id": 4,
+        "name": "雨伞怪",
+        "hp": 1216,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 1,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 30,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "雨伞怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 130,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "5": {
+        "id": 5,
+        "name": "独眼怪2",
+        "hp": 1216,
+        "speed_per_tick": 5,
+        "gravity_per_tick": 2,
+        "poise": 103,
+        "attack_factor": 1,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 100,
+            "y": 100
+          }
+        ],
+        "attacks": [
+          {
+            "name": "独眼怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 150,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "100": {
+        "id": 100,
+        "name": "长脖怪图腾",
+        "hp": 800,
+        "speed_per_tick": 0,
+        "gravity_per_tick": 2,
+        "poise": 0,
+        "attack_factor": 1,
+        "defense": 8,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0,
+        "guard_x": 0,
+        "guard_y": 0,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 2,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 4,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 5,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "index": 6,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "attacks": []
+      },
+      "6": {
+        "id": 6,
+        "name": "Boss长脖怪",
+        "hp": 20368,
+        "speed_per_tick": 4,
+        "gravity_per_tick": 2,
+        "poise": 107,
+        "attack_factor": 1,
+        "defense": 0,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 0.8,
+        "guard_x": 50,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 200,
+            "y": 200
+          },
+          {
+            "index": 2,
+            "x": 300,
+            "y": 200
+          },
+          {
+            "index": 3,
+            "x": 2000,
+            "y": 600
+          }
+        ],
+        "attacks": [
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 222,
+            "interval": 189,
+            "action_poise": 123,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 112,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击2",
+            "frame": 1,
+            "hp": 250,
+            "interval": 432,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 120,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          },
+          {
+            "name": "Boss长脖怪",
+            "action": "攻击3",
+            "frame": 1,
+            "hp": 300,
+            "interval": 486,
+            "action_poise": 134,
+            "gravity_adjust": 1,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 0,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9001": {
+        "id": 9001,
+        "name": "教学怪1",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪1",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9002": {
+        "id": 9002,
+        "name": "教学怪2",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪2",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9003": {
+        "id": 9003,
+        "name": "教学怪3",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪3",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      },
+      "9004": {
+        "id": 9004,
+        "name": "教学怪4",
+        "hp": 200,
+        "speed_per_tick": 3,
+        "gravity_per_tick": 2,
+        "poise": 102,
+        "attack_factor": 1,
+        "defense": 4,
+        "magic_attack": 0,
+        "magic_defense": 0,
+        "jump_power": 0,
+        "jump_time": 0,
+        "knockback_resist": 1,
+        "guard_x": 20,
+        "guard_y": 600,
+        "attack_ranges": [
+          {
+            "index": 1,
+            "x": 80,
+            "y": 80
+          }
+        ],
+        "attacks": [
+          {
+            "name": "教学怪4",
+            "action": "攻击1",
+            "frame": 1,
+            "hp": 0,
+            "interval": 135,
+            "action_poise": 100,
+            "gravity_adjust": 2,
+            "move": {
+              "x": 0,
+              "y": 0,
+              "duration": 0
+            },
+            "knockback": 20,
+            "launch": 12,
+            "duration": 1,
+            "stun": 110,
+            "hit_count": 1,
+            "type": 0,
+            "space": 0,
+            "total_time": 0,
+            "value": 0
+          }
+        ]
+      }
+    }
+  }
+}

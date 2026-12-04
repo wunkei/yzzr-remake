@@ -6,20 +6,22 @@ from typing import Any
 
 import pygame
 
-from monster_system import MonsterVisual, source_enemy_damage
+from enemy_combat import apply_enemy_hit
+from monster_system import MonsterVisual
 
 
 class VolcanoProjectile:
-    def __init__(self, owner: Any, spec: dict, player: Any):
+    def __init__(self, owner: Any, spec: dict, player: Any, *, attack_snapshot: dict | None = None):
         self.owner = owner
         self.key = spec["key"]
         self.visual = MonsterVisual(sprite_key=self.key)
         self.meta = self.visual.meta
         self.fly = self.meta["fly"]
-        self.facing = owner.facing
+        snapshot = attack_snapshot or {}
+        self.facing = snapshot.get("facing", owner.facing)
         dx, dy = spec["offset"]
-        self.x = float(owner.rect.centerx + (-dx if self.facing > 0 else dx))
-        self.y = float(owner.rect.bottom + dy)
+        self.x = float(snapshot.get("x", owner.rect.centerx) + (-dx if self.facing > 0 else dx))
+        self.y = float(snapshot.get("root_y", owner.rect.bottom) + dy)
         self.speed_x = int(self.fly["speed_x"])
         self.speed_y = int(self.fly["speed_y"])
         self.life = int(self.fly["life"])
@@ -30,12 +32,16 @@ class VolcanoProjectile:
         self.removed = False
         self.did_hit = False
         self._hit_instance: int | None = None
-        attacks = getattr(owner, "attacks_data", [])
-        index = getattr(owner, "current_attack_index", 0)
-        count = max(1, int(attacks[index].get("hit_count", 1))) if index < len(attacks) else 1
-        self.hit_count = count
-        self.damage = float(owner.attack_damage)
-        self.magic_attack = float((getattr(owner, "source_profile", None) or {}).get("magic_attack", 0))
+        effect = snapshot.get("effect")
+        if "effect" not in snapshot and hasattr(owner, "current_attack_effect"):
+            effect = owner.current_attack_effect()
+        # Fly owns the damage/effect selected by EnemySkin at creation. Later
+        # attacks must not change an already flying clip's HitXX payload.
+        self.effect = dict(effect) if effect is not None else None
+        self.hit_count = max(1, int((self.effect or {}).get("hit_count", 1)))
+        self.damage = float(snapshot.get("damage", owner.attack_damage))
+        self.magic_attack = float(snapshot.get("magic_attack",
+            (getattr(owner, "source_profile", None) or {}).get("magic_attack", 0)))
         if self.key == "volcano_lava_column":
             # 熔柱术 places each new column at the target's current root x.
             self.x = float(player.rect.centerx)
@@ -68,7 +74,7 @@ class VolcanoProjectile:
 
     def update(self, dt: float, player: Any, platforms: list) -> list[float]:
         damage_events = []
-        self.clock += dt * 27
+        self.clock += max(0.0, dt) * 27
         running_end = int(self.meta["timeline"]["运行"][1])
         ending_start = int(self.meta["timeline"]["结束"][0])
         end_frame = int(self.meta["frame_count"])
@@ -118,13 +124,12 @@ class VolcanoProjectile:
                     # HitXX.HitEnemy continues to the next HitXX immediately
                     # after a map collision; this contact cannot also hit a player.
                     continue
-            if not self.did_hit and box.colliderect(player.hitbox()):
+            if player.hp > 0 and not self.did_hit and box.colliderect(player.hitbox()):
                 self.did_hit = True
-                previous_hp = player.hp
-                amount = source_enemy_damage(self.damage, player, self.hit_count, self.magic_attack)
-                player.take_hit(amount, self.x)
-                if player.hp < previous_hp:
-                    damage_events.append(previous_hp - player.hp)
+                damage = apply_enemy_hit(player, self.damage, self.x, effect=self.effect,
+                                         facing=self.facing, magic_attack=self.magic_attack)
+                if damage > 0:
+                    damage_events.append(damage)
                 if self.life > 0:
                     self.life -= 1
         return damage_events
@@ -162,6 +167,31 @@ class VolcanoProjectiles:
             damage_events.extend(projectile.update(dt, player, platforms or []))
         self.items = [projectile for projectile in self.items if not projectile.removed]
         for enemy in enemies:
+            if getattr(enemy, "monster_id", None) not in (20, 21, 22, 23):
+                continue
+            spawns = enemy.visual.meta.get("projectile_spawns", {})
+            events = getattr(enemy, "attack_events", ())
+            if events:
+                # Each event retains the source frame and attack-slot payload,
+                # even when update() crossed the whole attack and returned idle.
+                previous = self._seen.get(enemy, (0, 0))
+                for event in events:
+                    marker = (int(event["serial"]), int(event["frame"]))
+                    if marker <= previous:
+                        continue
+                    for spec in spawns.get(str(marker[1]), ()):
+                        projectile = VolcanoProjectile(enemy, spec, player, attack_snapshot=event)
+                        # The clip is born on this source tick. Only later
+                        # ticks in the same render update advance its timeline.
+                        damage_events.extend(projectile.update(
+                            event.get("remaining_dt", 0.0), player, platforms or []))
+                        if not projectile.removed:
+                            self.items.append(projectile)
+                    previous = marker
+                self._seen[enemy] = previous
+                continue
+            # Support callers that set a source frame directly without running
+            # the enemy clock, including previews and timeline inspection.
             serial = getattr(enemy, "attack_serial", 0)
             current = getattr(enemy, "attack_frame", None)
             if not serial or current is None:
@@ -170,7 +200,6 @@ class VolcanoProjectiles:
             if previous_serial != serial:
                 action_start = enemy.visual.timeline.get(enemy.state, (current, current, False))[0]
                 previous_frame = action_start - 1
-            spawns = enemy.visual.meta.get("projectile_spawns", {})
             for frame, specs in spawns.items():
                 if previous_frame < int(frame) <= current:
                     for spec in specs:

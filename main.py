@@ -28,9 +28,11 @@ from levels import (ALL_STAGES, STAGE_SUBMAP_DOORS, STAGE_SUBMAPS, STAGE_WAVE_CO
 from volcano_stage import VolcanoEncounter, sampled_ground_surface
 from volcano_projectiles import VolcanoProjectiles
 from volcano_hazards import VolcanoHazards
+from enemy_combat import apply_enemy_hit, enemy_received_damage, stage_combat_profile
+from stage_enemy_actions import StageEnemyActions
 from loot_rules import get_enemy_loot_profile, roll_enemy_loot
 from world_loot import WorldLoot
-from lobby import LobbyScene
+from lobby import LobbyScene, LOBBY_GROUND_Y, LOBBY_WORLD_WIDTH
 from hud_and_bag import InventoryBagModal, InventoryState, OriginalHUD, _safe_crisp_text
 from onboarding import (
     WEAPON_NAMES,
@@ -44,7 +46,7 @@ from monster_system import (
     load_dummy_sprites,
     load_enemy_sprites,
     load_stage12_enemy_manifest,
-    source_enemy_damage,
+    find_monster_id_by_name,
 )
 from start_screen import STAGE_SIZE, StartScreen, _enable_windows_dpi_awareness
 from ui_hitbox import ContentHitbox
@@ -58,7 +60,6 @@ FPS = 60
 ANIMATION_FPS = 30
 WORLD_WIDTH = 1600
 GROUND_Y = 523
-LOBBY_GROUND_Y = 510
 GRAVITY = 1850
 DOUBLE_TAP_WINDOW = 0.30
 # Player.as moves once per original 27 fps logic frame, independently of the
@@ -1365,6 +1366,19 @@ class Player:
         self.skill_cooldowns = {}
         self.hurt_timer = 0.0
         self.invincible = 0.0
+        # Player.HpXX protection flags.  Most are written by migrated
+        # skills/items; keeping the original names makes enemy hits obey the
+        # same early-return rules even when a status is active.
+        self.noHit = False
+        self.noHit82 = False
+        self.rexuewudi = False
+        self.noYingZhi = False
+        self.noYingZhiTime = 0.0
+        self.continuousTime = 0
+        self._hit_motion_steps = []
+        self._hit_motion_index = 0
+        self.enemy_effects = []
+        self.pending_enemy_effect_damage = []
         self.score = 0
         self.level = 1
         self.xp = 0
@@ -1419,6 +1433,16 @@ class Player:
         self.attack_lock = 0.0
         self.hurt_timer = 0.0
         self.invincible = 0.0
+        self.noHit = False
+        self.noHit82 = False
+        self.rexuewudi = False
+        self.noYingZhi = False
+        self.noYingZhiTime = 0.0
+        self.continuousTime = 0
+        self._hit_motion_steps.clear()
+        self._hit_motion_index = 0
+        self.enemy_effects.clear()
+        self.pending_enemy_effect_damage.clear()
         self.active_action = None
         self.action_gravity = 2
         self.last_action_frame = 0
@@ -1447,13 +1471,11 @@ class Player:
         self.current_attack_run = False
         self.last_attack_kind = "normal"
         self.attack_facing = 1
-        self.rect.x = round(x)
-        if y is not None:
-            self.rect.y = round(y)
-        else:
-            self.rect.bottom = ground_y
-        self.x = float(self.rect.x)
-        self.y = float(self.rect.y)
+        # Source collision curves have fractional coordinates. Keep them in
+        # simulation state when clearing combat/loading, and round only pixels.
+        self.x = float(x)
+        self.y = float(y) if y is not None else float(ground_y) - self.rect.height
+        self.rect.topleft = (round(self.x), round(self.y))
         self._reset_render_position()
         if hasattr(self, "visual") and self.visual:
             self.visual.one_shot = False
@@ -1685,6 +1707,12 @@ class Player:
         # same ten slots, expressed in seconds, while preserving the active
         # layer semantics used by Play_Interface.showYHCS1/2.
         dt = max(0.0, float(dt))
+        if movement_tick:
+            # These fields keep their AS3 frame units; update them only on
+            # the original 27 Hz clock, independently of render slices.
+            self.noYingZhiTime = max(0, int(self.noYingZhiTime) - 1)
+            self.continuousTime = max(0, int(self.continuousTime) - 1)
+            self._tick_enemy_effects()
         self.effects.update(dt)
         for idx, remaining in enumerate(self.buffNine):
             self.buffNine[idx] = max(0.0, float(remaining) - dt)
@@ -1740,6 +1768,11 @@ class Player:
         if movement_tick and self.attack_motion_index < len(self.attack_motion_steps):
             move_x, move_y = self.attack_motion_steps[self.attack_motion_index]
             self.attack_motion_index += 1
+        hit_move_x = 0.0
+        if movement_tick and self._hit_motion_index < len(self._hit_motion_steps):
+            hit_move_x, hit_move_y = self._hit_motion_steps[self._hit_motion_index]
+            move_y += hit_move_y
+            self._hit_motion_index += 1
         if movement_tick:
             if self._jump_step_index < len(self._jump_steps):
                 move_y += self._jump_steps[self._jump_step_index]
@@ -1779,11 +1812,11 @@ class Player:
         # MoveData consumes one runArr slice per logic frame. Empty frames
         # must not bank time and collapse a later multi-frame motion into one.
         self.attack_motion_clock = 0.0
-        if movement_tick and move_x:
+        if movement_tick and (move_x or hit_move_x):
             # MoveRun resolves vertical motion first, then consumes runX one
             # pixel at a time against solid map geometry.
             self._move_attack_horizontally(
-                move_x * self.attack_motion_direction,
+                move_x * self.attack_motion_direction + hit_move_x,
                 platforms,
             )
         self.x = clamp(self.x, 12, world_width - self.rect.width - 12)
@@ -2075,28 +2108,136 @@ class Player:
             height,
         )
 
-    def take_hit(self, damage, source_x):
-        if self.invincible > 0:
+    def _received_hit_resistance(self):
+        """Skin.FindFrame keeps the current action's received-hit resistance."""
+        action = self.active_action or getattr(self.visual, "action", None) or "站"
+        frame = max(1, self.last_action_frame)
+        if self.visual and action in getattr(self.visual, "actions", {}):
+            start, _ = self.visual.actions[action]
+            frame = max(1, int(self.visual.frame) - start + 1)
+        rows = SWORDSMAN_FRAME_DATA.get(action, {})
+        applicable = [index for index in rows if index <= frame]
+        row = rows[max(applicable)] if applicable else {}
+        return int(numeric_value(row.get("hurtstun"), 100))
+
+    def apply_enemy_effect(self, effect):
+        """Create the independent BuffEffect instance attached by HitXX.
+
+        Contact protection is handled by HpXX; the source creates this status
+        afterwards even if that call rejected the direct damage.
+        """
+        effect_type = int(effect.get("type", 0) or 0)
+        if effect_type == 15:
+            self.debuff = min(3, self.debuff + 1)
             return
+        if effect_type not in (1, 5):
+            return
+        space = int(effect.get("space", 0) or 0)
+        self.enemy_effects.append({
+            "type": effect_type,
+            "space": space,
+            "remaining": int(effect.get("total_time", 0) or 0),
+            "elapsed": space,
+            "value": int(effect.get("value", 0) or 0),
+        })
+
+    def _tick_enemy_effects(self):
+        """BuffEffect.realEffect decrements lifetime before applying a tick."""
+        if self.hp <= 0:
+            self.enemy_effects.clear()
+            return
+        active = []
+        for effect in self.enemy_effects:
+            effect["remaining"] -= 1
+            if effect["remaining"] < 0 or self.hp <= 0:
+                continue
+            if effect["elapsed"] == effect["space"]:
+                amount = max(0, effect["value"])
+                previous_hp = self.hp
+                # Burning/poison subtract HP directly; defense, skill
+                # invulnerability and the jianren buff do not reduce it.
+                self.hp = max(0, int(self.hp - amount))
+                if self.hp < previous_hp:
+                    self.pending_enemy_effect_damage.append(previous_hp - self.hp)
+                effect["elapsed"] = 0
+            effect["elapsed"] += 1
+            active.append(effect)
+        self.enemy_effects = active if self.hp > 0 else []
+
+    def take_hit(
+        self,
+        damage,
+        source_x,
+        *,
+        stun_frames=None,
+        knockback=None,
+        launch=None,
+        motion_duration=0,
+        attacker_facing=None,
+    ):
+        """Apply HpXX damage, conditional interruption and signed runPower.
+
+        Metadata selects the source path.  The two-argument form preserves
+        the existing impulse for callers which have no extracted attack row.
+        """
+        if bool(getattr(self, "noHit", False)):
+            # Player.HpXX consumes this one-shot protection flag.
+            self.noHit = False
+            return False
+        if self.invincible > 0 or self.noHit82 or self.rexuewudi:
+            return False
+        source_impact = stun_frames is not None or knockback is not None or launch is not None
+        damage = max(0, int(damage))
+        if float(getattr(self, "jianrenState", 0) or 0) == 2:
+            # v19200 HpXX stores damage in an int after each modifier.
+            damage = int(damage * 0.7)
         self.hp = max(0, self.hp - damage)
-        self.hurt_timer = 0.18
-        self.attack_active = False
-        self.attack_facing = self.facing
-        self.active_action = None
-        self.action_gravity = 2
-        self.attack_lock = 0
+
+        effective_frames = (int(stun_frames or 0) - self._received_hit_resistance()
+                            if source_impact else 0.18 * MOVEMENT_FPS)
+        protected_stun = self.noYingZhi or self.noYingZhiTime > 0
+        current_frames = max(self.hurt_timer * MOVEMENT_FPS, self.continuousTime)
+        interrupted = not protected_stun and effective_frames > current_frames
+        if interrupted:
+            self.hurt_timer = effective_frames / MOVEMENT_FPS
+            self.attack_active = False
+            self.attack_facing = self.facing
+            self.active_action = None
+            self.action_gravity = 2
+            self.attack_lock = 0
+            self.air_down_charge_timer = 0
+            if self.visual:
+                self.visual.play("被打", loop=True, force=True)
+
+        # HpXX clears runArr even when poise prevents changing the action.
         self.attack_motion_steps = []
         self.attack_motion_index = 0
-        self.air_down_charge_timer = 0
-        self.vx = -260 if source_x > self.rect.centerx else 260
-        self.vy = -190
-        self._knockback_vertical = True
+        self.attack_motion_clock = 0.0
+        self._hit_motion_steps = []
+        self._hit_motion_index = 0
         self._jump_steps.clear()
         self._jump_step_index = 0
-        self.on_ground = False
-        self.current_platform = None
-        if self.visual:
-            self.visual.play("被打", loop=True, force=True)
+        self._knockback_vertical = False
+        self.vx = self.vy = 0.0
+        if not self.noYingZhi:
+            direction = attacker_facing
+            if direction not in (-1, 1):
+                direction = -1 if source_x > self.rect.centerx else 1
+            if source_impact:
+                # A duration of 0 through 3 is one displacement frame, not
+                # initial velocity.  Negative launch remains downward.
+                self._hit_motion_steps = original_run_power_steps(
+                    float(knockback or 0) * direction,
+                    float(launch or 0),
+                    int(motion_duration or 0),
+                )
+            else:
+                self.vx = direction * 260
+                self.vy = -190
+                self._knockback_vertical = True
+                self.on_ground = False
+                self.current_platform = None
+        return True
 
 
 # Migrated monster logic and implementation are provided by monster_system.py (MigratedEnemy as Enemy)
@@ -2439,15 +2580,20 @@ class Game:
 
     def _sync_viewport_from_window(self):
         ww, wh = self.window.get_size()
-        scale = max(0.5, round(min(ww / WIDTH, wh / HEIGHT), 3))
+        fit_scale = min(ww / WIDTH, wh / HEIGHT)
+        # Keep the renderers' minimum canvas size, then fit the whole canvas
+        # into small windows. Never crop the right/bottom edge of the stage.
+        scale = max(0.5, fit_scale)
         self.render_scale = scale
         target_sz = (max(1, round(WIDTH * scale)), max(1, round(HEIGHT * scale)))
+        self.stage_present_size = (min(ww, max(1, round(WIDTH * fit_scale))),
+                                   min(wh, max(1, round(HEIGHT * fit_scale))))
+        self.stage_offset = ((ww - self.stage_present_size[0]) // 2,
+                             (wh - self.stage_present_size[1]) // 2)
         if target_sz == (ww, wh):
             self.screen = self.window
-            self.stage_offset = (0, 0)
         else:
             self.screen = pygame.Surface(target_sz)
-            self.stage_offset = ((ww - target_sz[0]) // 2, (wh - target_sz[1]) // 2)
         if hasattr(self, "start_screen") and self.start_screen is not None:
             self.start_screen.set_render_scale(scale)
         if getattr(self, "opening_cutscene", None) is not None:
@@ -2459,7 +2605,9 @@ class Game:
         win = getattr(self, "window", self.screen)
         if win is not self.screen:
             win.fill((0, 0, 0))
-            win.blit(self.screen, getattr(self, "stage_offset", (0, 0)))
+            size = getattr(self, "stage_present_size", self.screen.get_size())
+            canvas = self.screen if size == self.screen.get_size() else pygame.transform.smoothscale(self.screen, size)
+            win.blit(canvas, getattr(self, "stage_offset", (0, 0)))
         pygame.display.flip()
 
     def _sfont(self, logical_size: int) -> pygame.font.Font:
@@ -2553,7 +2701,7 @@ class Game:
     def get_world_width(self):
         lvl = getattr(self, "current_level", 1)
         if lvl == 0:
-            return getattr(self.lobby, "world_width", 2600) if hasattr(self, "lobby") and self.lobby else 2600
+            return getattr(self.lobby, "world_width", LOBBY_WORLD_WIDTH) if hasattr(self, "lobby") and self.lobby else LOBBY_WORLD_WIDTH
         if lvl == 7:
             info = VOLCANO_MAPS.get(str(self.get_active_sub_map(lvl)), {})
             if info.get("size"):
@@ -2588,9 +2736,9 @@ class Game:
         if level is None:
             level = getattr(self, "current_level", 1)
         if level == 0:
-            lobby_ground = getattr(self.lobby, "ground_y", LOBBY_GROUND_Y) if hasattr(self, "lobby") and self.lobby else LOBBY_GROUND_Y
-            w_width = self.get_world_width() if hasattr(self, "get_world_width") else 2600
-            return [Platform(pygame.Rect(0, lobby_ground, w_width, 120), is_one_way=False)]
+            if getattr(self, "lobby", None) is not None:
+                return self.lobby.platforms
+            return [Platform(pygame.Rect(0, LOBBY_GROUND_Y, LOBBY_WORLD_WIDTH, 120), is_one_way=False)]
         if level == 7:
             submap = self.get_active_sub_map(level)
             cache = getattr(self, "_volcano_platforms", {})
@@ -2821,6 +2969,19 @@ class Game:
 
         self.victory = self.next_stage is None
         self.game_state = 'VICTORY' if self.victory else 'LEVEL_CLEAR'
+        self._autosave_completed_stage()
+
+    def _autosave_completed_stage(self):
+        """Persist the completed stage after its rewards and unlocks are applied."""
+        try:
+            path = getattr(self, "save_path", None)
+            save_game(self, path, self.current_slot)
+            self.start_screen.set_save_entries(slot_labels(path))
+        except SaveStateError:
+            self._show_hud_toast("自动保存失败，请检查存档文件后手动保存", 5.0)
+            return False
+        self._show_hud_toast("通关进度已自动保存", 3.0)
+        return True
 
     def _enter_active_door(self) -> bool:
         """Execute Door.GoWhere() when the player presses W at the active portal door."""
@@ -2888,12 +3049,12 @@ class Game:
         ww, wh = win.get_size()
         sw, sh = STAGE_SIZE
         scale = min(ww / sw, wh / sh)
-        offset_x = (ww - sw * scale) / 2
-        offset_y = (wh - sh * scale) / 2
-        x = (pos[0] - offset_x) / scale
-        y = (pos[1] - offset_y) / scale
+        pw, ph = max(1, round(sw * scale)), max(1, round(sh * scale))
+        offset_x, offset_y = (ww - pw) // 2, (wh - ph) // 2
+        x = (pos[0] - offset_x) * sw / pw
+        y = (pos[1] - offset_y) * sh / ph
         if 0 <= x < sw and 0 <= y < sh:
-            return (round(x), round(y))
+            return (min(sw - 1, round(x)), min(sh - 1, round(y)))
         return None
 
     def _clamp_logical_pos(self, pos: tuple[int, int]) -> tuple[int, int]:
@@ -3016,6 +3177,7 @@ class Game:
             self.start_game(slot=self.current_slot, level=target_lvl)
             self.wave_banner_text = f"新手试炼完成！开始挑战第 {target_lvl} 关！"
             self.wave_banner_timer = 2.5
+        self._autosave_completed_stage()
 
     def enter_lobby(self, slot=None):
         return self._load_scene(self._enter_lobby, "LOBBY", slot=slot)
@@ -3032,6 +3194,7 @@ class Game:
         self.volcano_encounter = None
         self.volcano_hazards = None
         self.volcano_projectiles = None
+        self.stage_enemy_actions = StageEnemyActions()
         self.wave = 0
         self.wave_pause = 0.0
         self.enemies = []
@@ -3057,6 +3220,13 @@ class Game:
             self.lobby.apply_player_skills(self.player)
             self.lobby.active_modal = None
             self.lobby.camera_x = 0.0
+            foot_x = self.player.x + self.player.rect.width / 2
+            support = next(plat for plat in self.lobby.platforms
+                           if not plat.is_one_way and plat.covers_x(foot_x))
+            self.player.current_platform = support
+            self.player.y = support.surface_y(foot_x) - self.player.rect.height
+            self.player.rect.y = round(self.player.y)
+            self.player._reset_render_position()
 
     def start_game(self, slot=1, level=1):
         self.current_slot = slot
@@ -3089,6 +3259,7 @@ class Game:
         self.volcano_encounter = None
         self.volcano_hazards = None
         self.volcano_projectiles = None
+        self.stage_enemy_actions = StageEnemyActions()
         self.wave = 0
         self.wave_pause = 0.0
         self.enemies = []
@@ -3170,7 +3341,14 @@ class Game:
     def spawn_wave(self):
         return self._load_scene(self._spawn_wave, "PLAYING")
 
+    def _create_stage_enemy(self, x, kind=0, *, name, ground_y=None):
+        monster_id = find_monster_id_by_name(name)
+        profile = stage_combat_profile(monster_id, getattr(self, "current_difficulty", "普通"))
+        return Enemy(x, kind=kind, name=name, monster_id=monster_id,
+                     ground_y=ground_y, source_profile=profile)
+
     def _spawn_wave(self):
+        self.stage_enemy_actions = StageEnemyActions()
         if hasattr(self, "world_loot") and getattr(self, "current_level", 1) != 888:
             self.world_loot.clear()
         self.wave += 1
@@ -3196,22 +3374,22 @@ class Game:
             if self.wave == 1:
                 self.wave_banner_text = "【教学 1/4 · 基础攻击】按 [A] [D] 移动，按 [K] 跳跃，按 [J] 连续普攻！"
                 self.enemies.append(
-                    Enemy(650, kind=0, name="教学怪1 (基础木桩)", max_hp=45, speed=20, attack_damage=2, ground_y=516)
+                    self._create_stage_enemy(650, kind=0, name="教学怪1 (基础木桩)", ground_y=516)
                 )
             elif self.wave == 2:
                 self.wave_banner_text = "【教学 2/4 · 技能浮空】按 [W + J] 升龙挑起，按 [S + J] 下劈重扣！"
                 self.enemies.append(
-                    Enemy(650, kind=0, name="教学怪2 (浮空木桩)", max_hp=55, speed=20, attack_damage=3, ground_y=516)
+                    self._create_stage_enemy(650, kind=0, name="教学怪2 (浮空木桩)", ground_y=516)
                 )
             elif self.wave == 3:
                 self.wave_banner_text = "【教学 3/4 · 冲刺与切武器】双击方向冲斩；按 [L] 切换主副手武器！"
                 self.enemies.append(
-                    Enemy(650, kind=1, name="教学怪3 (敏捷靶怪)", max_hp=70, speed=32, attack_damage=4, ground_y=516)
+                    self._create_stage_enemy(650, kind=1, name="教学怪3 (敏捷靶怪)", ground_y=516)
                 )
             else:
                 self.wave_banner_text = "【教学 4/4 · 毕业考核】综合运用全部连招，击破终极试炼靶怪！"
                 self.enemies.append(
-                    Enemy(700, kind=2, name="教学怪4 (终极傀儡)", max_hp=100, speed=36, attack_damage=5, ground_y=516)
+                    self._create_stage_enemy(700, kind=2, name="教学怪4 (终极傀儡)", ground_y=516)
                 )
         elif getattr(self, "current_level", 1) == 1:
             if self.wave == 1:
@@ -3219,20 +3397,20 @@ class Game:
                 for i in range(3):
                     x = 600 + i * 260 + random.randint(-30, 30)
                     self.enemies.append(
-                        Enemy(min(x, WORLD_WIDTH - 150), kind=0, name="小蛇", max_hp=45, speed=75, attack_damage=8)
+                        self._create_stage_enemy(min(x, WORLD_WIDTH - 150), kind=0, name="小蛇")
                     )
             elif self.wave == 2:
                 self.wave_banner_text = "第 1 关 · 第 2 小关：小蛇与独眼巡逻队！"
                 for i in range(2):
                     x = 550 + i * 260 + random.randint(-25, 25)
                     self.enemies.append(
-                        Enemy(min(x, WORLD_WIDTH - 200), kind=0, name="小蛇", max_hp=50, speed=75, attack_damage=8)
+                        self._create_stage_enemy(min(x, WORLD_WIDTH - 200), kind=0, name="小蛇")
                     )
                 self.enemies.append(
-                    Enemy(1100, kind=1, name="独眼怪", max_hp=65, speed=78, attack_damage=10)
+                    self._create_stage_enemy(1100, kind=1, name="独眼怪")
                 )
                 self.enemies.append(
-                    Enemy(1380, kind=1, name="独眼怪", max_hp=65, speed=78, attack_damage=10)
+                    self._create_stage_enemy(1380, kind=1, name="独眼怪")
                 )
             elif self.wave in (3, 4):
                 # Data2_data.as: submaps 3 and 4 use ids 1/2 plus randomised
@@ -3244,22 +3422,22 @@ class Game:
                     else "第 1 关 · 第 4 小关：精锐混编巡逻队！"
                 )
                 self.enemies.append(
-                    Enemy(560, kind=0, name="小蛇", max_hp=52, speed=75, attack_damage=8)
+                    self._create_stage_enemy(560, kind=0, name="小蛇")
                 )
                 self.enemies.append(
-                    Enemy(820, kind=1, name="独眼怪", max_hp=68, speed=78, attack_damage=10)
+                    self._create_stage_enemy(820, kind=1, name="独眼怪")
                 )
                 self.enemies.append(
-                    Enemy(1080, kind=0, name="小蛇", max_hp=52, speed=75, attack_damage=8)
+                    self._create_stage_enemy(1080, kind=0, name="小蛇")
                 )
                 self.enemies.append(
-                    Enemy(1340, kind=1, name="独眼怪", max_hp=68, speed=78, attack_damage=10)
+                    self._create_stage_enemy(1340, kind=1, name="独眼怪")
                 )
             else:
                 # Data2_data.as submap 5: BOSSid=3 (BOSS眼镜蛇).
                 self.wave_banner_text = f"警告：关卡首领【{STAGES[1].boss}】出现！"
                 self.enemies.append(
-                    Enemy(1320, kind=2, name=STAGES[1].boss, max_hp=320, speed=72, attack_damage=18)
+                    self._create_stage_enemy(1320, kind=2, name=STAGES[1].boss)
                 )
         else:
             if self.wave == 1:
@@ -3267,34 +3445,34 @@ class Game:
                 for i in range(3):
                     x = 600 + i * 260 + random.randint(-20, 20)
                     self.enemies.append(
-                        Enemy(min(x, WORLD_WIDTH - 150), kind=0, name="雨伞怪", max_hp=60, speed=82, attack_damage=10)
+                        self._create_stage_enemy(min(x, WORLD_WIDTH - 150), kind=0, name="雨伞怪")
                     )
             elif self.wave == 2:
                 self.wave_banner_text = "第 2 波：雨伞怪与独眼精锐！"
                 self.enemies.append(
-                    Enemy(550, kind=0, name="雨伞怪", max_hp=65, speed=82, attack_damage=10)
+                    self._create_stage_enemy(550, kind=0, name="雨伞怪")
                 )
                 self.enemies.append(
-                    Enemy(850, kind=1, name="独眼怪2", max_hp=85, speed=88, attack_damage=13)
+                    self._create_stage_enemy(850, kind=1, name="独眼怪2")
                 )
                 self.enemies.append(
-                    Enemy(1100, kind=1, name="独眼怪2", max_hp=85, speed=88, attack_damage=13)
+                    self._create_stage_enemy(1100, kind=1, name="独眼怪2")
                 )
                 self.enemies.append(
-                    Enemy(1350, kind=0, name="雨伞怪", max_hp=65, speed=82, attack_damage=10)
+                    self._create_stage_enemy(1350, kind=0, name="雨伞怪")
                 )
             else:
                 cur_lvl = getattr(self, "current_level", 1)
                 stage_obj = ALL_STAGES.get(cur_lvl, STAGES[2])
                 self.wave_banner_text = f"极度危险：关底魔王【{stage_obj.boss}】降临！"
                 self.enemies.append(
-                    Enemy(650, kind=0, name="雨伞怪", max_hp=70, speed=80, attack_damage=10)
+                    self._create_stage_enemy(650, kind=0, name="雨伞怪")
                 )
                 self.enemies.append(
-                    Enemy(950, kind=1, name="独眼怪2", max_hp=90, speed=88, attack_damage=14)
+                    self._create_stage_enemy(950, kind=1, name="独眼怪2")
                 )
                 self.enemies.append(
-                    Enemy(1250, kind=2, name=stage_obj.boss, max_hp=560, speed=82, attack_damage=22)
+                    self._create_stage_enemy(1250, kind=2, name=stage_obj.boss)
                 )
 
         # Spawn each fighter directly on this wave's extracted ground profile.
@@ -3318,16 +3496,6 @@ class Game:
                 enemy.ground_y = float(ground_y)
                 enemy.current_platform = support
                 enemy.airborne = False
-
-        # Apply star/difficulty multipliers (1★ 普通, 2★ 困难, 3★ 英雄, 4★ 炼狱)
-        if getattr(self, "current_level", 1) != 888:
-            diff_name = getattr(self, "current_difficulty", "普通")
-            diff_mult = {"普通": 1.0, "困难": 1.35, "英雄": 1.75, "炼狱": 2.2}.get(diff_name, 1.0)
-            if diff_mult > 1.0:
-                for en in self.enemies:
-                    en.max_hp = max(1, round(en.max_hp * diff_mult))
-                    en.hp = en.max_hp
-                    en.attack_damage = max(1, round(en.attack_damage * (1.0 + (diff_mult - 1.0) * 0.6)))
 
     def _pause_game(self):
         self._ensure_ui_systems()
@@ -3754,11 +3922,18 @@ class Game:
         keys = self._held_player_keys()
         platforms = self.get_stage_platforms()
         p.update(dt, keys, world_width=w_width, platforms=platforms)
+        self._record_volcano_hits(getattr(p, "pending_enemy_effect_damage", ()))
+        if hasattr(p, "pending_enemy_effect_damage"):
+            p.pending_enemy_effect_damage.clear()
         if getattr(self, "current_level", 1) == 7:
             self._update_volcano_encounter(dt)
         self.resolve_player_attack()
         for enemy in self.enemies:
             enemy.update(dt, p, platforms=platforms, world_width=w_width)
+        if getattr(self, "stage_enemy_actions", None) is None:
+            self.stage_enemy_actions = StageEnemyActions()
+        self.enemies.extend(self.stage_enemy_actions.update(
+            self.enemies, getattr(self, "current_difficulty", "普通"), w_width))
         self.resolve_enemy_attacks()
         if getattr(self, "volcano_projectiles", None) is not None:
             self._record_volcano_hits(self.volcano_projectiles.update(dt, p, self.enemies, platforms))
@@ -3773,6 +3948,8 @@ class Game:
                         bolt.life = 0
                         continue
                     bolt_damage = 32 + (p.level - 1) * 4 + getattr(p, "magic_attack", 0)
+                    bolt_damage = enemy_received_damage(bolt_damage, enemy,
+                                                        magic_attack=getattr(p, "magic_attack", 0))
                     enemy.take_hit(bolt_damage, p.rect.centerx)
                     # Enemy.as opens _特殊数字 at this.y + random(-50, 50) - 50.
                     # The migrated enemy root maps to rect.bottom, so retain
@@ -4044,7 +4221,7 @@ class Game:
                     0,
                     attacker_hardstun - enemy.stun_resistance_frames,
                 )
-                stun_duration = stun_frames / ANIMATION_FPS
+                stun_duration = stun_frames / enemy.logic_fps
                 launch_val = int(numeric_value(frame_damage.get("launch", 0))) + bonus_launch
                 duration_val = int(numeric_value(frame_damage.get("duration", 0))) + bonus_duration
                 knockback_val = int(numeric_value(frame_damage.get("knockback", 0))) + bonus_knockback
@@ -4060,8 +4237,10 @@ class Game:
                             self.shake_timer = 0.2
                     else:
                         launch_val = 0
+                hit_damage = enemy_received_damage(damage, enemy, hit_count,
+                                                   getattr(p, "magic_attack", 0))
                 enemy.take_hit(
-                    damage,
+                    hit_damage,
                     p.rect.centerx,
                     launch_speed=launch_val,
                     stun_duration=stun_duration,
@@ -4075,7 +4254,7 @@ class Game:
                 root_y = enemy.rect.bottom
                 popup_y = root_y - 50
                 self.add_damage_popup(
-                    damage,
+                    hit_damage,
                     enemy.rect.centerx,
                     popup_y,
                     critical=(p.last_attack_kind in ("skill3", "skill4")),
@@ -4085,7 +4264,7 @@ class Game:
                     root_y,
                     heavy=(p.last_attack_kind in ("skill2", "skill4")),
                 )
-                self.stage_total_damage = getattr(self, "stage_total_damage", 0) + max(0, int(damage))
+                self.stage_total_damage = getattr(self, "stage_total_damage", 0) + max(0, int(hit_damage))
                 self.combo_count = getattr(self, "combo_count", 0) + 1
                 self.stage_max_combo = max(
                     getattr(self, "stage_max_combo", 0),
@@ -4138,34 +4317,46 @@ class Game:
             self.combo_count = 0
 
     def resolve_enemy_attacks(self):
+        if self.player.hp <= 0:
+            return
         player_hitbox = self.player.hitbox()
         for enemy in self.enemies:
-            hitbox = enemy.attack_hitbox()
-            if (
-                hitbox is not None
-                and not enemy.attack_did_hit
-                and hitbox.colliderect(player_hitbox)
-            ):
-                enemy.attack_did_hit = True
-                dmg = getattr(enemy, "attack_damage", (8 if enemy.kind == 0 else 13))
-                if getattr(enemy, "source_profile", None) is not None:
-                    attacks = enemy.attacks_data
-                    index = enemy.current_attack_index
-                    hit_count = attacks[index].get("hit_count", 1) if index < len(attacks) else 1
-                    dmg = source_enemy_damage(dmg, self.player, hit_count,
-                                              enemy.source_profile.get("magic_attack", 0))
-                prev_hp = self.player.hp
-                self.player.take_hit(dmg, enemy.rect.centerx)
-                if self.player.hp < prev_hp:
-                    self.add_damage_popup(
-                        prev_hp - self.player.hp,
-                        self.player.rect.centerx,
-                        self.player.rect.bottom,
-                        player_hit=True,
-                    )
-                    self.add_hit_burst(self.player.rect.centerx, self.player.rect.bottom)
-                    self.stage_hits_taken = getattr(self, "stage_hits_taken", 0) + 1
-                    self.combo_count = 0
+            samples = list(getattr(enemy, "attack_samples", ()))
+            if not samples:
+                # Retain direct frame inspection for callers that set an
+                # animation frame manually. The same instance ledger prevents
+                # render-only updates from repeating a source-frame contact.
+                hitbox = enemy.attack_hitbox()
+                if hitbox is not None and not enemy.attack_did_hit:
+                    samples.append({
+                        "hitbox": hitbox,
+                        "instance_key": getattr(enemy, "_attack_hit_instance", None),
+                        "damage": enemy.attack_damage,
+                        "source_x": enemy.rect.centerx,
+                        "facing": enemy.facing,
+                        "effect": enemy.current_attack_effect() if getattr(enemy, "attacks_data", ()) else None,
+                    })
+            for sample in samples:
+                if self.player.hp <= 0:
+                    return
+                if not sample["hitbox"].colliderect(player_hitbox):
+                    continue
+                instance = sample.get("instance_key")
+                if instance is not None and hasattr(enemy, "consume_attack_hit"):
+                    if not enemy.consume_attack_hit(instance, self.player):
+                        continue
+                elif enemy.attack_did_hit:
+                    continue
+                else:
+                    enemy.attack_did_hit = True
+                magic_attack = float(getattr(enemy, "magic_attack", 0) or 0)
+                damage = apply_enemy_hit(
+                    self.player, sample["damage"], sample["source_x"],
+                    effect=sample["effect"], facing=sample["facing"],
+                    magic_attack=magic_attack,
+                )
+                if damage:
+                    self._record_volcano_hits((damage,))
 
     def draw_background(self, camera):
         s = getattr(self, "render_scale", 1.0)
@@ -4182,7 +4373,7 @@ class Game:
         if bg is None:
             bg = getattr(self, "bg_surfaces", {}).get(lvl)
         if bg is not None:
-            if abs(s - 1.0) < 0.005:
+            if s == 1.0:
                 x = 0
                 w_target = max(WIDTH, self.get_world_width())
                 bw = max(1, bg.get_width())
@@ -4192,7 +4383,7 @@ class Game:
             else:
                 scaled_bg = scale_surface_cached(
                     bg,
-                    (max(1, round(bg.get_width() * s)), max(1, round(bg.get_height() * s))),
+                    (max(1, math.ceil(bg.get_width() * s)), max(1, math.ceil(bg.get_height() * s))),
                     sharpen=0.40,
                 )
                 x = 0.0
@@ -4236,9 +4427,9 @@ class Game:
             self._volcano_layers = cache
         surface = cache[asset]
         scale = getattr(self, "render_scale", 1.0)
-        if abs(scale - 1.0) >= 0.005:
-            surface = scale_surface_cached(surface, (round(surface.get_width() * scale),
-                                                    round(surface.get_height() * scale)), sharpen=0.0)
+        if scale != 1.0:
+            surface = scale_surface_cached(surface, (math.ceil(surface.get_width() * scale),
+                                                    math.ceil(surface.get_height() * scale)), sharpen=0.0)
         self.screen.blit(surface, (round(-camera * scale), 0))
 
     def draw_platforms(self, camera):
@@ -4921,8 +5112,6 @@ class Game:
                 preview_draw_fn=self._draw_bag_player_preview,
                 ui_scale=s,
             )
-        self._draw_hud_toast()
-
         if current_state in ("LEVEL_CLEAR", "VICTORY"):
             if not hasattr(self, "settlement_assets") or not self.settlement_assets:
                 self._load_settlement_assets()
@@ -4994,6 +5183,9 @@ class Game:
 
         elif current_state == "PAUSED":
             self._draw_pause_menu()
+
+        # Save status must remain visible above the full-screen settlement.
+        self._draw_hud_toast()
 
         if current_state in ("PAUSED", "GAME_OVER", "VICTORY", "LEVEL_CLEAR") and self.show_hitboxes:
             self.draw_ui_hitboxes_overlay(self.screen, self.menu_hitboxes, mpos)
